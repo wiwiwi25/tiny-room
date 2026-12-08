@@ -3492,24 +3492,24 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
   /* the golden line, one string per bar: a name is an onset, '.' is a rest
      and NAME~n holds that note for n sixteenths — the way it is sung */
   const spec = {
-    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 19,
+    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 20,
       chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'A6'],
-      bars: ['F#5~4 . . . E5~2 . D5~4 . . . A4~2 . B4~2 . D5~2 .',
-             'F#5~4 . . . E5~2 . D5~6 . . . . . B4~4 . . .',
-             'A5~4 . . . F#5~2 . E5~4 . . . D5~2 . B4~2 . D5~2 .',
-             'E5~4 . . . F#5~4 . . . D5~8 . . . . . . .'] },
-    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 25,
+      bars: ['F#5 . F#5 . E5 . D5 . . . A4 . B4 . D5 .',
+             'E5 . . D5 . . B4~6 . . . . . . . . .',
+             'F#5 . F#5 . E5 . D5 . . . A4 . B4 . D5 .',
+             'E5 . . F#5 . . D5~8 . . . . . . . . .'] },
+    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 23,
       chords: ['Fmaj7', 'C/E', 'Dm7', 'Bbmaj7'],
-      bars: ['. . . A4 C5 . C5~2 . B4~2 . A4~2 . G4~2 . A4~2 .',
-             '. . . G4 A4 . A4~2 . G4~2 . F4~2 . G4~2 . A4~2 .',
-             '. . F4 G4 A4~2 . C5~2 . D5~3 . . C5 A4~2 . G4~2 .',
-             'A4~3 . . G4~3 . . F4~6 . . . . . . . . .'] },
-    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 29,
+      bars: ['. . C5 . C5 . B4 . A4 . G4 . A4~4 . . .',
+             '. . A4 . G4 . F4 . G4 . A4 . G4~4 . . .',
+             '. . F4 . G4 . A4 . C5 . D5 . C5 . A4 .',
+             'G4 . . F4 . . G4 . F4~6 . . . . . . .'] },
+    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 23,
       chords: ['E', 'B', 'C#m7', 'A'],
-      bars: ['B4~2 . E5~2 . D#5~2 . B4~2 . G#4~2 . B4~2 . E5~2 . D#5~2 .',
-             'B4~2 . D#5~2 . C#5~2 . B4~2 . F#4~2 . B4~2 . D#5~2 . C#5~2 .',
-             'G#4~2 . E5~2 . D#5~2 . B4~2 . G#4~2 . B4~2 . C#5~2 . B4~2 .',
-             'G#5~3 . . F#5~3 . . E5~4 . . . D#5~2 . B4~4 . . .'] }
+      bars: ['E5 . B4 . G#4 . B4 . D#5 . B4 . G#4 . B4 .',
+             'D#5 . B4 . F#4 . B4 . C#5 . B4 . F#4 . B4 .',
+             'G#5 . . F#5 . . E5~4 . . . B4~4 . . . . .',
+             'G#5 . . F#5 . . E5~6 . . . . . . . . .'] }
   };
   const words = str => str.trim().split(/\\s+/);
   const canon = tok => Array.isArray(tok) ? tok[0] + '~' + tok[1]

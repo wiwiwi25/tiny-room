@@ -72,9 +72,9 @@ also a second, louder little band. Three records live in `AudioEngine.VINYL_TRAC
 
 | Record | Artist | Tempo | Key | The hook (four bars, 64 sixteenths) |
 |---|---|---|---|---|
-| About You | The 1975 | 96 | D major | Dmaj7 Bm7 Gmaj7 A6 — the soaring chorus riff in sixteenth-held notes: F#5(4) E5(2) D5(4) A4 B4 D5 / F#5(4) E5(2) D5(6) B4(4) / A5(4) F#5(2) E5(4) D5 B4 D5 (the climb to A5) / E5(4) F#5(4) D5(8), `dreamy` (wide chorus stack, sine octave, late vibrato) |
-| To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — the syncopated chorus "*Have I ever told you / I want you to the bone*": · · · A4 C5 · C5 B4 A4 G4 A4 / · · · G4 A4 · A4 G4 F4 G4 A4 / · · F4 G4 A4 C5 D5(3) C5 A4 G4 / A4(3) G4(3) F4(6), `rhodes` (bell tine over a warm chorus body) |
-| Robbers | The 1975 | 99 | E major | E B C#m7 A — the delayed clean-guitar arpeggio in eighths: B4 E5 D#5 B4 G#4 B4 E5 D#5 / B4 D#5 C#5 B4 F#4 B4 D#5 C#5 / G#4 E5 D#5 B4 G#4 B4 C#5 B4 / G#5(3) F#5(3) E5(4) D#5 B4 — "*now everybody's dead*", ringing into the echo, `pluck` (chorus pick with sine harmonics) |
+| About You | The 1975 | 96 | D major | Dmaj7 Bm7 Gmaj7 A6 — the vocal chorus "*Do you think I have forgotten...*": F#5 · F#5 · E5 · D5 · · · A4 · B4 · D5 · / E5 · · D5 · · B4(6) / the same line again on Gmaj7 / E5 · · F#5 · · D5(8) — "*...gotten about you*", `dreamy` (wide chorus stack, sine octave, late vibrato) |
+| To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — the chorus "*Have I ever told you / I want you to the bone*", every syllable pushed off the beat: · · C5 · C5 · B4 · A4 · G4 · A4(4) / · · A4 · G4 · F4 · G4 · A4 · G4(4) / · · F4 · G4 · A4 · C5 · D5 · C5 · A4 · / G4 · · F4 · · G4 · F4(6), `rhodes` (bell tine over a warm chorus body) |
+| Robbers | The 1975 | 99 | E major | E B C#m7 A — the clean-guitar riff in eighths, then the vocal: E5 · B4 · G#4 · B4 · D#5 · B4 · G#4 · B4 · / D#5 · B4 · F#4 · B4 · C#5 · B4 · F#4 · B4 · / G#5 · · F#5 · · E5(4) B4(4) / G#5 · · F#5 · · E5(6) — "*now everybody's dead*", ringing into the echo, `pluck` (chorus pick with sine harmonics) |
 
 Nothing is sampled: each track is a lead sheet written in note names
 (`chords[]`, `bass[]`, `lead[]`, `voice`) and `AudioEngine.noteHz()` resolves
@@ -86,16 +86,17 @@ real rest, with `['A4', 4]` for a note held four sixteenths (an eighth note is
 therefore a name held two steps with a rest beside it, an eighth-note riff is a
 name on every other token). That keeps the real melody — the exact pitches and
 their rhythm — instead of flattening it into slow even quarter notes. The hooks
-are transcribed bar by bar: 19 notes for *About You* (F#5(4) E5(2) D5(4) A4 B4
-D5, the held D5 and B4, then the climb A5 F#5 and the whole bar of D5 under
-"-bout you"), 25 for *To the Bone* (the pushed · · · A4 C5 attack, C5 B4 A4 G4
-A4, the C/E answer, the climb to D5, the "to the bone" fall home on F4) and 29
-for *Robbers* (B4 E5 D#5 B4 G#4 B4 E5 D#5, the answer from B, the riff again on
-C#m7, then G#5 F#5 E5 D#5 B4 for "now everybody's dead"). No note ever spills
-across a bar line.
+are transcribed bar by bar: 20 notes for *About You* (F#5 · F#5 · E5 · D5, then
+the long B4, the same line again on Gmaj7 and the whole bar of D5 under
+"-bout you"), 23 for *To the Bone* (the pushed · · C5 · C5 · B4 · A4 · G4
+attack, the C/E answer, the climb to D5, the "to the bone" fall home on F4) and
+23 for *Robbers* (the eight-eighth riff, its answer from B, then G#5 F#5 E5 B4
+and G#5 F#5 E5 for "now everybody's dead"). A hold fills the steps after it, so
+every bar still adds up to sixteen sixteenths, and no note ever spills across a
+bar line.
 
 Every sheet is two layers plus a groove: the chord on `pad` and the hook on
-`leadPeak`, nearly six times louder. The pad is struck at the top of the bar and
+`leadPeak`, seven times louder. The pad is struck at the top of the bar and
 restated as a short strummed hit every `pulse` steps (`pulseGain`, `strum`
 spreads the chord's tones) — an eighth-note pulse for *About You*, one per beat
 for the other two — over a warm driving bass (the written root on every
@@ -137,10 +138,10 @@ The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpas
 ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record steps
 forward, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out). The
 mix is a groove plus one voice: the chord is a low-passed triangle + sine pad at
-`VINYL_PAD_GAIN` (0.06), strummed at the top of the bar and pulsed under it, the
+`VINYL_PAD_GAIN` (0.05), strummed at the top of the bar and pulsed under it, the
 bass is a sine sub + triangle body + a quiet octave for small speakers, and the
-hook is the sleeve's own instrument at `VINYL_LEAD_GAIN` (0.34) — so the melody
-sits 5.7× above the accompaniment and is unmistakable from the first second,
+hook is the sleeve's own instrument at `VINYL_LEAD_GAIN` (0.36) — so the melody
+sits 7.2× above the accompaniment and is unmistakable from the first second,
 while `VINYL_LEVEL` (1.05) leaves headroom so the stack peaks near 0.75 and
 never clips into distortion.
 
@@ -280,8 +281,8 @@ out, a full 64-step loop of all three songs against a stub `AudioContext`,
 the surface bed capped at a tenth of the old hiss with its band dulled to
 900 Hz – 2.6 kHz, the micro-pops soft, short and sparse, every voice on the
 record a triangle or a sine, each sleeve's hook checked note for note on the
-16-step grid — 19/25/29 onsets over four bars of sixteen steps, every pitch and
-every hold matched to the real melody, no note past a bar line, the lead 5.7× the
+16-step grid — 20/23/23 onsets over four bars of sixteen steps, every pitch and
+every hold matched to the vocal line, no note past a bar line, the lead 7.2× the
 pad and in its own instrument (`dreamy`/`rhodes`/`pluck`) — the chorus voice and
 the echo that make it shimmer (a lead bus inside the record, two delay lines a
 dotted eighth of that song's beat cross-fed at 0.32 through a warm 1800 Hz
