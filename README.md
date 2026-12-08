@@ -70,19 +70,41 @@ with a sound that matches their material (ceramic, soft, metal, wood).
 The turntable is furniture you can flip (select it, press **E**), and it is
 also a second, louder little band. Three records live in `AudioEngine.VINYL_TRACKS`:
 
-| Record | Tempo | Key | Style |
-|---|---|---|---|
-| About You | 84 | Db major | `dreamy` — detuned saw pad, swelling chords, vibrato lead |
-| To the Bone | 92 | G minor | `rhodes` — sine + tine felt piano, short attack |
-| Robbers | 104 | A major | `shimmer` — triangle + octave sine, bright arpeggio |
+| Record | Artist | Tempo | Key | Style |
+|---|---|---|---|---|
+| About You | The 1975 | 96 | D major | `dreamy` — detuned saw pad, swelling chords, vibrato lead |
+| To the Bone | Pamungkas | 78 | F major | `rhodes` — sine + tine felt piano, short attack |
+| Robbers | The 1975 | 99 | E major | `shimmer` — triangle + octave sine, bright arpeggio |
 
 Nothing is sampled: each track is a lead sheet written in note names
 (`chords[]`, `bass[]`, `lead[] = [[step, note, steps], …]`, eight eighth-notes
 to the bar, 32 steps to the loop) and `AudioEngine.noteHz()` resolves the names
-to Hz once per sheet. Dropping the needle always advances the crate
+to Hz once per sheet.
+
+**The crate picker.** Selecting the deck (or pressing **E** on it) floats a
+small sleeve card above the turntable — the same spot the painted "now playing"
+card sits, so the flat stays visible and playable behind it. It lists all three
+records, marks the sleeve that is spinning with a live `♪ About You · 38s`
+line, and offers three ways to change it: press a sleeve, hand the choice to
+the die (**🎲 Random**), or lift the needle (**⏹ Stop**). Every label is
+localized (en/es/fr/zh) and one click anywhere else puts the card back on the
+shelf. Flipping the deck with **E** still advances the crate
 (`about-you → to-the-bone → robbers → about-you`), so two turns in a row are
-never the same song; `setVinyl(true, { trackIndex })` pins one record, which is
-what a network packet does.
+never the same song, while `setVinyl(true, { trackIndex })` pins one record —
+that is what the picker and a network packet both do.
+
+**One side = 45 s.** `VINYL_DURATION_MS` is counted down from the frame `dt`
+(not a `setTimeout`), so a pause, a mid-song switch or a hidden tab never
+leaves a ghost timer behind. When it reaches zero the needle lifts itself: the
+`recordPlayer`'s `state` flips back to 0, the room's ambient loop ramps back up
+over `VINYL_RESTORE` (0.8 s), the now-playing card disappears and she says the
+side is over. Picking another sleeve mid-song rewinds the new side to a full
+45 s.
+
+**She picks her own.** During her *vinyl* activity she digs through the crate
+herself: `AudioEngine.randomVinylIndex()` draws a sleeve at random but never
+the one that just played, she drops it for a full 45-second side, dances, and
+says a line about *that* record (localized `barks.track.<id>` pools).
 
 The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpass)
 → master` — so the room's mood filter never muffles it. While it spins the
@@ -96,9 +118,10 @@ moves and rotations, and it vanishes when the needle lifts.
 The furniture is the single source of truth: `AudioEngine.syncVinyl()` makes the
 `recordPlayer`'s `state` start or stop the deck, so the player, the roommate's
 own *vinyl* activity and a saved layout all agree. In a shared room the needle
-travels too — `room_snapshot` carries `vinyl: { on, index }` for a late joiner
-and a `vinyl` packet follows every needle drop, applied with
-`setVinyl(on, { remote: true })` so a guest only echoes what the host chose.
+travels too — `room_snapshot` carries `vinyl: { on, index, playing, trackIndex,
+remainingMs, durationMs }` for a late joiner and a `vinyl` packet follows every
+needle drop, applied with `setVinyl(on, { remote: true })` so a guest only
+echoes what the host chose and picks the side up where the room already is.
 
 ## Controls
 
@@ -108,7 +131,7 @@ and a `vinyl` packet follows every needle drop, applied with
 | Click | select or place, click bare floor to walk (in a room) |
 | WASD / arrows | walk your avatar |
 | Enter | chat with the room (Enter sends, Esc drops the draft) |
-| R / E | rotate, toggle state |
+| R / E | rotate, toggle state (on the turntable: the crate picker) |
 | 1–4 | decorate, chaos, observe, photo mode |
 | Space | pause |
 | EN / ES / FR / 中文 | switch language (footer pill or title card) |
@@ -199,7 +222,11 @@ lead sheet resolving to real Hz, the pins a network packet uses, its own
 low-pass bus with the room ducking to ~0.15 and coming back, crackle in and
 out, a full 32-step loop of all three songs against a stub `AudioContext`,
 the deck following the furniture, the packet keeping the crate index, the
-card tracking the turntable in four languages and muting never throwing) and
+card tracking the turntable in four languages and muting never throwing, the
+crate picker pinning the exact sleeve with the room ducked and the needle
+lifting itself after 45 s of frame time and a mid-song switch rewinding the new
+side, her random draw never repeating the last record, and the 45-second side
+travelling over the wire with `playing`, `trackIndex` and `remainingMs`) and
 multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 

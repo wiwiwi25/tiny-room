@@ -204,6 +204,33 @@
   #npcChip.show{display:block}
   @media(max-width:520px){#npcMenu{top:auto;bottom:74px;transform:translateX(-50%)}#npcActions .px-btn{flex:1 1 44%}}
 
+  /* ---------- The crate: a picker card over the turntable -----------------
+     Selecting the record player floats this little sleeve list just above the
+     deck (the same place the painted "now playing" card sits), so choosing a
+     song never covers the room. It is a *picker*, not a modal: the flat stays
+     live behind it and a click anywhere else puts it back on the shelf.    */
+  #vinylPicker{
+    position:fixed; left:50%; top:50%; z-index:33; display:none; flex-direction:column;
+    gap:4px; padding:7px 8px 8px; width:min(218px,calc(100vw - 20px));
+    transform:translate(-50%,-100%); color:var(--cream); pointer-events:auto;
+  }
+  #vinylPicker.open{display:flex}
+  #vinylPicker .vp-head{display:flex;align-items:center;gap:5px;font-size:9px;letter-spacing:1.4px;
+    color:#ffd39a;text-transform:uppercase}
+  #vinylPicker .vp-head .vp-note{color:#c8745a;font-size:11px;letter-spacing:0}
+  #vinylPicker .vp-head .vp-close{margin-left:auto;font-size:8.5px;padding:2px 5px 1px}
+  #vinylPickerList{display:flex;flex-direction:column;gap:3px}
+  #vinylPicker .vp-track{display:flex;align-items:baseline;gap:4px;width:100%;text-align:left;
+    font-size:9.5px;line-height:1.3;padding:4px 5px 3px;white-space:normal}
+  #vinylPicker .vp-track .vp-by{font-size:8px;color:#a9b79a;letter-spacing:.2px}
+  #vinylPicker .vp-track.on{border-color:#ffd79a;background:linear-gradient(180deg,#7b5a34,#4b3823)}
+  #vinylPicker .vp-track.on .vp-by{color:#ffd39a}
+  #vinylPicker .vp-row{display:flex;gap:4px;margin-top:1px}
+  #vinylPicker .vp-row .px-btn{flex:1 1 50%;font-size:9px;padding:4px 3px 3px}
+  #vinylPicker .vp-now{font-size:8.5px;letter-spacing:.3px;color:#ffd39a;min-height:11px;margin-top:1px}
+  #vinylPicker .vp-now.idle{color:#a9b79a}
+  @media(max-width:520px){#vinylPicker{top:auto;bottom:74px;transform:translateX(-50%)}}
+
   /* ---------- Multiplayer: HUD pill, room panel, visitor bar ---------- */
   #mpPill{display:flex;align-items:center;gap:5px}
   #mpPill .dot{width:7px;height:7px;background:#7b8f6f;border:1px solid #23201a;display:inline-block}
@@ -372,6 +399,20 @@
          data-i18n-ph="mp.chatPh" data-i18n-aria="mp.chatPh" autocomplete="off" spellcheck="false">
   <button class="px-btn" id="visChatSend" data-i18n="mp.send">Send</button>
   <button class="px-btn" data-visitor-action="close" data-i18n-title="vis.close">×</button>
+</div>
+
+<div id="vinylPicker" class="pixel-panel" role="dialog" data-i18n-aria="vinyl.pickerAlt" aria-label="Turntable">
+  <div class="vp-head">
+    <span class="vp-note" aria-hidden="true">♪</span>
+    <b data-i18n="vinyl.pickerTitle">Choose a record</b>
+    <button class="px-btn vp-close" id="vinylClose" data-vinyl-act="close" data-i18n-title="vinyl.close" data-i18n-aria="vinyl.close">×</button>
+  </div>
+  <div id="vinylPickerList"></div>
+  <div class="vp-row">
+    <button class="px-btn" id="vinylRandom" data-vinyl-act="random"><span aria-hidden="true">🎲</span> <span data-i18n="vinyl.random">Random</span></button>
+    <button class="px-btn" id="vinylStop" data-vinyl-act="stop"><span aria-hidden="true">⏹</span> <span data-i18n="vinyl.stop">Stop</span></button>
+  </div>
+  <div class="vp-now idle" id="vinylNow" data-i18n="vinyl.idle">Needle up</div>
 </div>
 
 <div id="mpPanel" class="pixel-panel" aria-label="Multiplayer room">
@@ -1791,28 +1832,86 @@ Object.assign(I18N_TEXT.en, {
   'vinyl.off': 'The record player is off.',
   'toast.vinyl': 'Now playing: {song}',
   'barks.vinylLove': ['Oh, I love this track.', 'Turn it up. Just a little.',
-    'This one always gets me.']
+    'This one always gets me.'],
+  /* the crate picker: one card, three songs, a die and a stop button */
+  'vinyl.pickerTitle': 'Choose a record',
+  'vinyl.pickerAlt': 'Turntable — pick a record',
+  'vinyl.close': 'Close the crate',
+  'vinyl.random': 'Random',
+  'vinyl.stop': 'Stop',
+  'vinyl.idle': 'Needle up',
+  'vinyl.remaining': '{secs}s left',
+  'vinyl.sideOver': 'Side over — the needle lifts on its own.',
+  /* and what she says when the record is one she picked herself */
+  'barks.track.about-you': ['This one is about you, you know.',
+    'D major and a whole lot of reverb. I love it.'],
+  'barks.track.to-the-bone': ['Pamungkas. This groove is unfair.',
+    'Warm Rhodes, 78 BPM. Perfect for a slow evening.'],
+  'barks.track.robbers': ['That arpeggio gets me every time.',
+    'Ninety-nine BPM and shimmering. Just like the record.']
 });
 Object.assign(I18N_TEXT.es, {
   'vinyl.nowPlaying': 'Sonando ahora',
   'vinyl.off': 'El tocadiscos está apagado.',
   'toast.vinyl': 'Suena ahora: {song}',
   'barks.vinylLove': ['Ay, me encanta esta canción.', 'Súbelo. Solo un poco.',
-    'Esta siempre me llega.']
+    'Esta siempre me llega.'],
+  'vinyl.pickerTitle': 'Elige un disco',
+  'vinyl.pickerAlt': 'Tocadiscos — elige un disco',
+  'vinyl.close': 'Cerrar el cajón',
+  'vinyl.random': 'Al azar',
+  'vinyl.stop': 'Parar',
+  'vinyl.idle': 'Aguja levantada',
+  'vinyl.remaining': 'Quedan {secs}s',
+  'vinyl.sideOver': 'Se acabó la cara — la aguja se levanta sola.',
+  'barks.track.about-you': ['Esta va por ti, ¿sabes?',
+    'Re mayor y mucha reverb. Me encanta.'],
+  'barks.track.to-the-bone': ['Pamungkas. Este groove no es justo.',
+    'Rhodes cálido, 78 BPM. Perfecto para una tarde lenta.'],
+  'barks.track.robbers': ['Ese arpegio me llega siempre.',
+    'Noventa y nueve BPM y brillo. Como el disco.']
 });
 Object.assign(I18N_TEXT.fr, {
   'vinyl.nowPlaying': 'En lecture',
   'vinyl.off': 'La platine est éteinte.',
   'toast.vinyl': 'En lecture : {song}',
   'barks.vinylLove': ['Oh, j’adore ce morceau.', 'Monte un peu le son.',
-    'Celui-là me touche toujours.']
+    'Celui-là me touche toujours.'],
+  'vinyl.pickerTitle': 'Choisis un disque',
+  'vinyl.pickerAlt': 'Platine — choisis un disque',
+  'vinyl.close': 'Refermer le bac',
+  'vinyl.random': 'Au hasard',
+  'vinyl.stop': 'Arrêter',
+  'vinyl.idle': 'Aiguille levée',
+  'vinyl.remaining': 'Encore {secs}s',
+  'vinyl.sideOver': 'Face terminée — l’aiguille se lève toute seule.',
+  'barks.track.about-you': ['Celui-là parle de toi, tu sais.',
+    'Ré majeur et beaucoup de réverbération. J’adore.'],
+  'barks.track.to-the-bone': ['Pamungkas. Ce groove est injuste.',
+    'Rhodes chaud, 78 BPM. Parfait pour une soirée lente.'],
+  'barks.track.robbers': ['Cet arpège me touche à chaque fois.',
+    'Quatre-vingt-dix-neuf BPM et des scintillements. Comme l’album.']
 });
 Object.assign(I18N_TEXT.zh, {
   'vinyl.nowPlaying': '正在播放',
   'vinyl.off': '唱片机已关闭。',
   'toast.vinyl': '正在播放：{song}',
   'barks.vinylLove': ['哦，我很喜欢这首。', '声音再大一点点。',
-    '这首总能打动我。']
+    '这首总能打动我。'],
+  'vinyl.pickerTitle': '挑一张唱片',
+  'vinyl.pickerAlt': '唱片机 — 挑一张唱片',
+  'vinyl.close': '收起唱片盒',
+  'vinyl.random': '随机',
+  'vinyl.stop': '停止',
+  'vinyl.idle': '唱针已抬起',
+  'vinyl.remaining': '还剩 {secs} 秒',
+  'vinyl.sideOver': '这一面放完了 — 唱针自己抬起来了。',
+  'barks.track.about-you': ['这首其实是写给你的。',
+    'D 大调加一堆混响，我太喜欢了。'],
+  'barks.track.to-the-bone': ['Pamungkas，这个律动太犯规了。',
+    '温暖的 Rhodes，78 BPM，适合慢慢过一个傍晚。'],
+  'barks.track.robbers': ['那段琶音每次都打动我。',
+    '九十九 BPM，闪闪发光，就像那张专辑。']
 });
 
 /* ---- the cursor hijack: at maximum anger she takes the mouse away ----
@@ -3739,8 +3838,9 @@ const AudioEngine = {
      (VINYL_LEVEL = 2.4× the room), so the melody is unmistakable from the
      first second. Both moves are one linear ramp, so nothing ever clicks,
      and the room comes back up over VINYL_RESTORE when the needle lifts.
-     VINYL_TRACKS (below the engine) is the crate; every fresh drop of the
-     needle advances it 0 → 1 → 2 → 0.                                    */
+     VINYL_TRACKS (below the engine) is the crate: the picker names a record
+     outright, E / a click on the deck advances it 0 → 1 → 2 → 0, and every
+     side is exactly VINYL_DURATION_MS long — the needle lifts itself.      */
   AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
   VINYL_LEVEL: 2.4,           /* the record's master, 2.4× the room loop   */
   VINYL_DUCK: 0.18,           /* the room while a record is on (× ambient) */
@@ -3748,7 +3848,11 @@ const AudioEngine = {
   VINYL_RESTORE: 0.8,         /* s the room takes to come back up          */
   VINYL_CUTOFF: 4200,         /* warm low-pass across the whole record     */
   VINYL_STEPS: 32,            /* four bars of eighth notes                 */
+  VINYL_DURATION_MS: 45000,   /* one side: 45 s, then the needle lifts     */
   vinylOn: false, vinylIndex: -1, vinylTrack: null,
+  vinylRemaining: 0,          /* ms left on the side spinning right now    */
+  vinylBy: '',                /* who dropped it: 'player' | 'npc' | 'peer' */
+  vinylOver: false,           /* true for the one snapshot that auto-stopped*/
   vinylTimer: null, vinylStep: 0, vinylNext: 0,
   onVinyl: null,              /* set by App.boot: announce the needle drop */
   /* ---- mood machine ---------------------------------------------------
@@ -4319,6 +4423,19 @@ const AudioEngine = {
     if (!n) return null;
     return this.VINYL_TRACKS[Math.abs(i | 0) % n];
   },
+  /* a random record for her to pull out of the crate — never the side that
+     just played, so the flat never repeats itself twice in a row          */
+  randomVinylIndex(exclude) {
+    const n = this.vinylCrate();
+    if (!n) return -1;
+    let skip = -1;
+    if (typeof exclude === 'number' && isFinite(exclude) && exclude >= 0) skip = Math.abs(exclude | 0) % n;
+    else if (this.vinylOn || this.vinylIndex >= 0) skip = (this.vinylIndex | 0) % n;
+    const roll = Math.floor(Math.random() * n);
+    if (n < 2 || roll !== skip) return roll;
+    /* it landed on the record that just played: step to the next sleeve */
+    return (roll + 1) % n;
+  },
   /* the crate as the room (and the wire) sees it */
   vinylSnapshot() {
     const n = this.vinylCrate() || 1;
@@ -4327,7 +4444,12 @@ const AudioEngine = {
     return {
       on: !!this.vinylOn, index: index,
       id: tr ? tr.id : '', label: tr ? tr.label : '',
-      title: tr ? tr.title : '', artist: tr ? tr.artist : ''
+      title: tr ? tr.title : '', artist: tr ? tr.artist : '',
+      /* the picker, the badge and the wire all want the same three numbers */
+      playing: !!this.vinylOn, trackIndex: index,
+      remainingMs: Math.max(0, Math.round(this.vinylRemaining || 0)),
+      durationMs: this.VINYL_DURATION_MS,
+      by: this.vinylBy || '', over: !!this.vinylOver
     };
   },
   /* the two lines the badge above the credenza paints */
@@ -4337,10 +4459,18 @@ const AudioEngine = {
     const head = (typeof I18N !== 'undefined' && I18N.t) ? I18N.t('vinyl.nowPlaying') : 'Now playing';
     return { head: head, title: tr.label || tr.title || '' };
   },
+  /* seconds of side left, for the picker's live line ("♪ About You · 38s") */
+  vinylSecondsLeft() {
+    if (!this.vinylOn) return 0;
+    return Math.max(0, Math.ceil((this.vinylRemaining || 0) / 1000));
+  },
   /* on/off for the deck. A *fresh* needle drop always advances the crate
      (0 → 1 → 2 → 0), so three turns in a row are three different songs.
-     opts.trackIndex pins a song — that is what the network hands us — and
-     opts.remote marks a packet, which must never be announced back out. */
+     opts.trackIndex pins a song — that is what the picker and the network
+     hand us — opts.restart rewinds the same record, opts.remote marks a
+     packet (which must never be announced back out), opts.remainingMs lets a
+     late joiner pick up the side where the room already is, and opts.by
+     records who dropped it. */
   setVinyl(on, opts) {
     const o = opts || {};
     const n = this.vinylCrate();
@@ -4348,9 +4478,14 @@ const AudioEngine = {
     if (!on) {
       if (!this.vinylOn) return false;
       this.vinylOn = false;
+      this.vinylRemaining = 0;
+      this.vinylBy = '';
       this.stopVinyl();
       this.applyVinylMix();
+      /* one announcement may carry `over` so the room knows the side ran out */
+      this.vinylOver = !!(o.over);
       this.announceVinyl(o);
+      this.vinylOver = false;
       return true;
     }
     const pinned = (typeof o.trackIndex === 'number' && isFinite(o.trackIndex));
@@ -4360,14 +4495,36 @@ const AudioEngine = {
     const tr = this.vinylTrackAt(index);
     if (!tr) return false;
     /* already spinning this exact record: nothing to do, and no rewind */
-    if (this.vinylOn && tr === this.vinylTrack) return false;
+    if (this.vinylOn && tr === this.vinylTrack && !o.restart) return false;
     this.vinylIndex = index;
     this.vinylTrack = tr;
     this.vinylOn = true;
+    /* every side is VINYL_DURATION_MS long; a fresh drop starts at the top */
+    const left = (typeof o.remainingMs === 'number' && isFinite(o.remainingMs) && o.remainingMs > 0)
+      ? Math.min(o.remainingMs, this.VINYL_DURATION_MS) : this.VINYL_DURATION_MS;
+    this.vinylRemaining = left;
+    this.vinylBy = o.by ? String(o.by) : (o.remote ? 'peer' : 'player');
     this.startVinyl();
     this.applyVinylMix();
     this.announceVinyl(o);
     return true;
+  },
+  /* one call per frame: the side plays for 45 s of frame time, then the
+     needle lifts itself, the room comes back up and the card disappears.
+     Counting with dt (instead of a setTimeout) means a pause, a mid-song
+     switch or a hidden tab never leaves a ghost timer behind.            */
+  tickVinyl(dt) {
+    if (!this.vinylOn) return false;
+    const secs = (typeof dt === 'number' && isFinite(dt) && dt > 0) ? Math.min(dt, 0.5) : 0;
+    if (!secs) return false;
+    this.vinylRemaining = Math.max(0, (this.vinylRemaining || 0) - secs * 1000);
+    if (this.vinylRemaining > 0) return false;
+    this.vinylRemaining = 0;
+    /* the furniture is the truth: the deck flips back to "off" with the needle */
+    const deck = (typeof GridWorld !== 'undefined' && GridWorld.objects)
+      ? GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden) : null;
+    if (deck) deck.state = 0;
+    return this.setVinyl(false, { over: true });
   },
   /* tell the room (Multiplayer) and her (NPCAgent) — never for a packet */
   announceVinyl(o) {
@@ -4669,66 +4826,72 @@ AudioEngine.CHORDS = {
      dreamy  — two detuned saws, slow swell, warm vibrato   ("About You")
      rhodes  — sine + tine, short attack, felt piano         ("To the Bone")
      shimmer — triangle + octave sine, bright and airy       ("Robbers")
-   Dropping the needle cycles the crate 0 → 1 → 2 → 0, so the player never
-   hears the same song twice in a row.
+   The three arrangements are retuned per song: "About You" is a dreamy
+   D-major sway at 96 BPM, "To the Bone" a 78 BPM F-major Rhodes groove, and
+   "Robbers" a 99 BPM E-major shimmer. E / a click on the deck cycles the
+   crate 0 → 1 → 2 → 0; the picker names a sleeve outright, and she draws one
+   at random (never the side that just played). Each side lasts 45 s.
    ===================================================================== */
 AudioEngine.VINYL_TRACKS = [
   {
-    id: 'about-you', label: 'About You', title: 'About You', artist: 'the room',
-    bpm: 84, key: 'Db major', style: 'dreamy', swell: true, arp: true,
+    /* The 1975 — dreamy, washed in reverb, a slow four-chord sway in D */
+    id: 'about-you', label: 'About You', title: 'About You', artist: 'The 1975',
+    bpm: 96, key: 'D major', style: 'dreamy', swell: true, arp: true,
     chords: [
-      { name: 'Dbmaj7', root: 'Db3', tones: ['Db4', 'F4', 'Ab4', 'C5'] },
-      { name: 'Bbm7', root: 'Bb2', tones: ['Bb3', 'Db4', 'F4', 'Ab4'] },
-      { name: 'Gbmaj7', root: 'Gb2', tones: ['Gb3', 'Bb3', 'Db4', 'F4'] },
-      { name: 'Ab7sus', root: 'Ab2', tones: ['Ab3', 'Db4', 'Eb4', 'Gb4'] }
+      { name: 'Dmaj7', root: 'D3', tones: ['D4', 'F#4', 'A4', 'C#5'] },
+      { name: 'Bm7', root: 'B2', tones: ['B3', 'D4', 'F#4', 'A4'] },
+      { name: 'Gmaj7', root: 'G2', tones: ['G3', 'B3', 'D4', 'F#4'] },
+      { name: 'A7sus4', root: 'A2', tones: ['A3', 'D4', 'E4', 'G4'] }
     ],
-    bass: ['Db2', 'Bb1', 'Gb2', 'Ab2'],
+    bass: ['D2', 'B1', 'G2', 'A2'],
     bassSteps: [0, 3, 4, 6], bassHold: 2, bassPeak: 0.09,
     lead: [
-      [0, 'F4', 3], [3, 'Ab4', 2], [5, 'C5', 3],
-      [8, 'Bb4', 2], [10, 'Ab4', 2], [12, 'F4', 4],
-      [16, 'Gb4', 3], [19, 'Db4', 2], [21, 'F4', 3],
-      [24, 'Ab4', 4], [28, 'Gb4', 2], [30, 'Eb4', 2]
+      [0, 'A4', 3], [3, 'C#5', 2], [5, 'D5', 3],
+      [8, 'F#5', 2], [10, 'E5', 2], [12, 'D5', 4],
+      [16, 'B4', 3], [19, 'A4', 2], [21, 'D5', 3],
+      [24, 'E5', 4], [28, 'F#5', 2], [30, 'E5', 2]
     ],
     pad: 0.02, leadPeak: 0.055, arpPeak: 0.026,
     kick: 0.3, snare: 0.05, hat: 0.022, pulse: 0
   },
   {
-    id: 'to-the-bone', label: 'To the Bone', title: 'To the Bone', artist: 'the room',
-    bpm: 92, key: 'G minor', style: 'rhodes', swell: false, arp: false,
+    /* Pamungkas — warm Rhodes, felt piano, an unhurried F-major groove */
+    id: 'to-the-bone', label: 'To the Bone', title: 'To the Bone', artist: 'Pamungkas',
+    bpm: 78, key: 'F major', style: 'rhodes', swell: false, arp: false,
     chords: [
-      { name: 'Gm7', root: 'G2', tones: ['G3', 'Bb3', 'D4', 'F4'] },
-      { name: 'Ebmaj7', root: 'Eb2', tones: ['Eb3', 'G3', 'Bb3', 'D4'] },
-      { name: 'Cm7', root: 'C2', tones: ['C3', 'Eb3', 'G3', 'Bb3'] },
-      { name: 'D7', root: 'D2', tones: ['D3', 'F#3', 'A3', 'C4'] }
+      { name: 'Fmaj7', root: 'F2', tones: ['F3', 'A3', 'C4', 'E4'] },
+      { name: 'Dm7', root: 'D2', tones: ['D3', 'F3', 'A3', 'C4'] },
+      { name: 'Bbmaj7', root: 'Bb1', tones: ['Bb2', 'D3', 'F3', 'A3'] },
+      { name: 'C7', root: 'C2', tones: ['C3', 'E3', 'G3', 'Bb3'] }
     ],
-    bass: ['G2', 'Eb2', 'C2', 'D2'],
+    bass: ['F2', 'D2', 'Bb1', 'C2'],
     bassSteps: [0, 4, 6], bassHold: 3, bassPeak: 0.1,
     lead: [
-      [2, 'D4', 2], [4, 'F4', 2], [6, 'G4', 2],
-      [8, 'Bb4', 4], [12, 'G4', 2], [14, 'F4', 2],
-      [16, 'Eb4', 2], [18, 'G4', 2], [20, 'Bb4', 4],
-      [24, 'A4', 2], [26, 'F#4', 2], [28, 'D4', 3], [31, 'C4', 1]
+      [2, 'A4', 2], [4, 'C5', 2], [6, 'D5', 2],
+      [8, 'C5', 4], [12, 'A4', 2], [14, 'G4', 2],
+      [16, 'F4', 2], [18, 'A4', 2], [20, 'C5', 4],
+      [24, 'D5', 2], [26, 'C5', 2], [28, 'A4', 3], [31, 'G4', 1]
     ],
     pad: 0.024, leadPeak: 0.05, arpPeak: 0,
     kick: 0.34, snare: 0.055, hat: 0.03, pulse: 0.02
   },
   {
-    id: 'robbers', label: 'Robbers', title: 'Robbers', artist: 'the room',
-    bpm: 104, key: 'A major', style: 'shimmer', swell: false, arp: true,
+    /* The 1975 — bright E-major arpeggios, everything shimmering */
+    id: 'robbers', label: 'Robbers', title: 'Robbers', artist: 'The 1975',
+    bpm: 99, key: 'E major', style: 'shimmer', swell: false, arp: true,
     chords: [
-      { name: 'Aadd9', root: 'A2', tones: ['A3', 'C#4', 'E4', 'B4'] },
+      { name: 'Eadd9', root: 'E2', tones: ['E3', 'G#3', 'B3', 'F#4'] },
       { name: 'C#m7', root: 'C#2', tones: ['C#4', 'E4', 'G#4', 'B4'] },
-      { name: 'Dmaj7', root: 'D2', tones: ['D4', 'F#4', 'A4', 'C#5'] },
-      { name: 'E7', root: 'E2', tones: ['E4', 'G#4', 'B4', 'D5'] }
+      { name: 'Amaj7', root: 'A2', tones: ['A3', 'C#4', 'E4', 'G#4'] },
+      { name: 'B7', root: 'B1', tones: ['B3', 'D#4', 'F#4', 'A4'] }
     ],
-    bass: ['A2', 'C#2', 'D2', 'E2'],
+    bass: ['E2', 'C#2', 'A2', 'B1'],
     bassSteps: [0, 2, 4, 6], bassHold: 2, bassPeak: 0.085,
     lead: [
-      [0, 'E5', 2], [2, 'C#5', 2], [4, 'A4', 3], [7, 'B4', 1],
-      [8, 'G#4', 2], [10, 'B4', 2], [12, 'C#5', 4],
-      [16, 'A4', 2], [18, 'D5', 2], [20, 'C#5', 2], [22, 'A4', 2],
-      [24, 'B4', 3], [27, 'G#4', 2], [29, 'E4', 3]
+      [0, 'B4', 2], [2, 'G#4', 2], [4, 'E4', 3], [7, 'F#4', 1],
+      [8, 'D#4', 2], [10, 'F#4', 2], [12, 'G#4', 4],
+      [16, 'E4', 2], [18, 'A4', 2], [20, 'G#4', 2], [22, 'E4', 2],
+      [24, 'F#4', 3], [27, 'D#4', 2], [29, 'B3', 3]
     ],
     pad: 0.019, leadPeak: 0.048, arpPeak: 0.03,
     kick: 0.36, snare: 0.06, hat: 0.028, pulse: 0.03
@@ -6326,6 +6489,8 @@ const InteractionController = {
        flipping it off lifts it. setVinyl() advances 0 → 1 → 2 → 0.        */
     if (o.type === 'recordPlayer' && typeof AudioEngine !== 'undefined' && AudioEngine.setVinyl) {
       AudioEngine.setVinyl((o.state | 0) === 1);
+      /* E on the deck is also how you browse the crate */
+      if (typeof VinylPicker !== 'undefined' && VinylPicker.open) VinylPicker.open();
     }
     if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.stateNow', { item: this.itemName(o), state: I18N.st(states[o.state]) }), 'good');
     if (typeof Renderer !== 'undefined' && Renderer.sparkle) Renderer.sparkle(o);
@@ -7975,6 +8140,7 @@ const App = {
     if (typeof I18N !== 'undefined' && I18N.init) I18N.init();
     HUD.init();
     if (typeof InteractionUI !== 'undefined' && InteractionUI.init) InteractionUI.init();
+    if (typeof VinylPicker !== 'undefined' && VinylPicker.init) VinylPicker.init();
     const restored = SaveSystem.load();
     if (!restored) {
       Apartment.build();
@@ -8018,13 +8184,16 @@ const App = {
       if (typeof Toast !== 'undefined' && I18N && I18N.t) {
         Toast.show(I18N.t('toast.vinyl', { song: song }), 'good', 2800);
       }
-      /* she has opinions about the crate, but not every single time */
-      if (Math.random() < 0.4 && typeof NPCAgent !== 'undefined' && NPCAgent.say && I18N && I18N.pool) {
+      /* she has opinions about the crate, but not every single time — and
+         when she picked the record herself she has already said her line */
+      if (snap.by !== 'npc' && Math.random() < 0.4 &&
+        typeof NPCAgent !== 'undefined' && NPCAgent.say && I18N && I18N.pool) {
         const line = pickOne(I18N.pool('barks.vinylLove'));
         if (line) { NPCAgent.say(line, 4.2); NPCAgent.emoteNow('note', 3); }
       }
     } else if (typeof Toast !== 'undefined' && I18N && I18N.t) {
-      Toast.show(I18N.t('vinyl.off'), '', 1800);
+      /* 45 s later the needle lifts itself — say so, then say "off" */
+      Toast.show(I18N.t(snap.over ? 'vinyl.sideOver' : 'vinyl.off'), snap.over ? 'good' : '', 1800);
     }
     if (typeof Multiplayer !== 'undefined' && Multiplayer.active && Multiplayer.broadcastVinyl) {
       Multiplayer.broadcastVinyl(snap);
@@ -8223,12 +8392,16 @@ const App = {
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     SimulationClock.update(dt, this.step);
+    /* the record plays in real frame time, not simulation time, so pausing the
+       flat never freezes the platter (and never fires a ghost timer) */
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.tickVinyl) AudioEngine.tickVinyl(dt);
     if (typeof Multiplayer !== 'undefined' && Multiplayer.frame) Multiplayer.frame(dt);
     LightingEngine.update(SimulationClock);
     Renderer.draw(now, dt);
     HUD.tickClock();
     HUD.updateSpeech();
     if (typeof InteractionUI !== 'undefined' && InteractionUI.frame) InteractionUI.frame();
+    if (typeof VinylPicker !== 'undefined' && VinylPicker.frame) VinylPicker.frame();
     DebugOverlay.update(dt);
     SaveSystem.tick(dt);
     this.frames++;
@@ -8348,9 +8521,16 @@ const Phase2LifeSystem = {
         this.jobTimer=7+rand(7);job.pose='phone';this.say(pickOne(I18N.pool('barks.phone')),5);AudioEngine.tone(660,0.12,'sine',0.08);
       }else if(job.kind==='vinyl'){
         const player=world.findAll('recordPlayer')[0];if(player)player.state=1;
-        /* she flips the deck on: the needle follows the furniture */
-        if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);
-        this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);this.say(I18N.t('barks.vinyl'),4.5);AudioEngine.sfx('chime');
+        /* she digs through the crate herself: a random sleeve (never the side
+           that just played), a full 45-second side, and a line about *that*
+           record while she dances */
+        const idx=(typeof AudioEngine!=='undefined' && AudioEngine.randomVinylIndex)?AudioEngine.randomVinylIndex():-1;
+        const track=(idx>=0 && AudioEngine.vinylTrackAt)?AudioEngine.vinylTrackAt(idx):null;
+        if(track && AudioEngine.setVinyl)AudioEngine.setVinyl(true,{trackIndex:idx,restart:true,by:'npc'});
+        else if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);
+        this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);AudioEngine.sfx('chime');
+        const line=track?pickOne(I18N.pool('barks.track.'+track.id,[I18N.t('barks.vinyl')])):'';
+        this.say(line||I18N.t('barks.vinyl'),4.5);
       }
     };
     const end=NPCAgent.endJob.bind(NPCAgent);
@@ -8607,6 +8787,227 @@ const NPC_ACTIONS = {
   prank: {
     friend: -0.03, irrit: 0.19, trust: -0.05, emote: 'anger', sfx: 'error',
     lines: ['Hey. Not funny.', 'I saw that. Noted.', 'You are on thin ice.', 'Do that again and I flip a switch.']
+  }
+};
+
+/* =====================================================================
+   12e. VINYL PICKER — the crate, on a card above the turntable
+   Selecting the record player (a click on it, or E) floats this little
+   sleeve list over the deck, in the same spot the painted "now playing"
+   card lives. It lists the whole crate, marks the sleeve that is spinning
+   with a live `♪ About You · 38s` line, and offers three ways to change the
+   record: press a sleeve, hand the choice to the die (🎲 Random), or lift
+   the needle (⏹ Stop). Every pick pins that exact track (never the crate's
+   "next one"), rewinds the side to a full 45 s and travels to the room, so
+   a guest hears what the host chose. Every label is localized.
+   ===================================================================== */
+const VinylPicker = {
+  el: null, listEl: null, nowEl: null, openState: false,
+  rows: [], showedSecs: -1, paintedIdx: -2, paintedLang: '',
+  autoFor: null,          /* the selection we already reacted to        */
+
+  init() {
+    if (this.el) return this;
+    this.el = document.getElementById('vinylPicker');
+    this.listEl = document.getElementById('vinylPickerList');
+    this.nowEl = document.getElementById('vinylNow');
+    if (this.el && this.el.addEventListener) {
+      this.el.addEventListener('click', e => this.onClick(e));
+      /* a click anywhere else puts the crate back on the shelf */
+      document.addEventListener('pointerdown', e => {
+        if (!this.openState) return;
+        const t = e && e.target;
+        if (this.el && this.el.contains && t && this.el.contains(t)) return;
+        this.close();
+      }, true);
+      document.addEventListener('keydown', e => {
+        if (e && e.key === 'Escape' && this.openState) this.close();
+      });
+    }
+    this.paint();
+    return this;
+  },
+  /* ---- what is in the crate, and what is on the platter -------------- */
+  crate() {
+    return (typeof AudioEngine !== 'undefined' && AudioEngine.VINYL_TRACKS) ? AudioEngine.VINYL_TRACKS : [];
+  },
+  deck() {
+    if (typeof GridWorld === 'undefined' || !GridWorld.objects) return null;
+    return GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden) || null;
+  },
+  playing() { return !!(typeof AudioEngine !== 'undefined' && AudioEngine.vinylOn); },
+  /* the sleeve on the platter (-1 when the needle is up) */
+  index() {
+    if (!this.playing() || !AudioEngine.vinylTrack) return -1;
+    return AudioEngine.vinylIndex | 0;
+  },
+  secs() {
+    return (typeof AudioEngine !== 'undefined' && AudioEngine.vinylSecondsLeft)
+      ? AudioEngine.vinylSecondsLeft() : 0;
+  },
+  rowLabel(tr, i) {
+    const title = tr.label || tr.title || '';
+    if (this.playing() && (this.index() === i || AudioEngine.vinylTrack === tr)) {
+      return '♪ ' + title + ' · ' + this.secs() + 's';
+    }
+    return title + (tr.artist ? ' · ' + tr.artist : '');
+  },
+  nowLabel() {
+    const t = (k, v) => ((typeof I18N !== 'undefined' && I18N.t) ? I18N.t(k, v) : k);
+    if (!this.playing() || !AudioEngine.vinylTrack) return t('vinyl.idle');
+    const title = AudioEngine.vinylTrack.label || AudioEngine.vinylTrack.title || '';
+    return '♪ ' + title + ' · ' + t('vinyl.remaining', { secs: this.secs() });
+  },
+  /* every string the card shows, for tests and for the aria label */
+  labels() {
+    const t = (k, v) => ((typeof I18N !== 'undefined' && I18N.t) ? I18N.t(k, v) : k);
+    return {
+      title: t('vinyl.pickerTitle'), random: t('vinyl.random'), stop: t('vinyl.stop'),
+      idle: t('vinyl.idle'), now: this.nowLabel(),
+      rows: this.crate().map((tr, i) => this.rowLabel(tr, i))
+    };
+  },
+  /* ---- painting ------------------------------------------------------ */
+  paint() {
+    if (this.listEl) {
+      while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
+      const rows = [];
+      const crate = this.crate();
+      for (let i = 0; i < crate.length; i++) {
+        const tr = crate[i];
+        const on = this.playing() && AudioEngine.vinylTrack === tr;
+        const b = document.createElement('button');
+        b.className = 'px-btn vp-track' + (on ? ' on' : '');
+        b.dataset.vinylTrack = String(i);
+        const name = document.createElement('span');
+        name.className = 'vp-name';
+        name.textContent = (on ? '♪ ' : '') + (tr.label || tr.title || '');
+        const by = document.createElement('span');
+        by.className = 'vp-by';
+        by.textContent = on ? ('· ' + this.secs() + 's') : (tr.artist || '');
+        b.appendChild(name);
+        b.appendChild(by);
+        this.listEl.appendChild(b);
+        rows.push(b);
+      }
+      this.rows = rows;
+    }
+    if (this.nowEl) {
+      this.nowEl.textContent = this.nowLabel();
+      if (this.nowEl.classList) this.nowEl.classList.toggle('idle', !this.playing());
+    }
+    this.showedSecs = this.secs();
+    this.paintedIdx = this.index();
+    this.paintedLang = (typeof I18N !== 'undefined' && I18N.lang) ? I18N.lang : '';
+    return this;
+  },
+  /* ---- the three ways to change the record --------------------------- */
+  choose(i, opts) {
+    const crate = this.crate();
+    if (!crate.length) return false;
+    const o = opts || {};
+    const idx = (((i | 0) % crate.length) + crate.length) % crate.length;
+    /* the furniture is the source of truth: the deck comes on with the record */
+    const deck = this.deck();
+    if (deck) deck.state = 1;
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.setVinyl) return false;
+    /* restart:true rewinds even if that sleeve is the one already spinning */
+    const started = AudioEngine.setVinyl(true, { trackIndex: idx, restart: true, by: o.by || 'player' });
+    if (!started && !this.playing()) return false;
+    if (o.silent) this.paint();
+    else this.open();
+    return true;
+  },
+  random() {
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.randomVinylIndex) return false;
+    const idx = AudioEngine.randomVinylIndex();
+    return idx < 0 ? false : this.choose(idx);
+  },
+  stop() {
+    const deck = this.deck();
+    if (deck) deck.state = 0;
+    const stopped = (typeof AudioEngine !== 'undefined' && AudioEngine.setVinyl)
+      ? AudioEngine.setVinyl(false) : false;
+    this.paint();
+    return stopped;
+  },
+  /* ---- the card itself ---------------------------------------------- */
+  open() {
+    if (!this.el) this.init();
+    if (!this.el) return false;
+    this.openState = true;
+    if (this.el.classList) this.el.classList.add('open');
+    /* remember which selection we opened for, so the very next frame does not
+       mistake it for "somebody clicked away" and shut the card again */
+    const sel = (typeof InteractionController !== 'undefined' && InteractionController.selected)
+      ? InteractionController.selected() : null;
+    this.autoFor = sel ? String(sel.id) : '';
+    this.paint();
+    this.place();
+    return true;
+  },
+  /* park the card just above the deck, where the painted card sits */
+  place() {
+    const anchor = (typeof Renderer !== 'undefined' && Renderer.vinylAnchor) ? Renderer.vinylAnchor() : null;
+    if (!anchor) { this.close(); return false; }
+    if (typeof Renderer !== 'undefined' && Renderer.toScreen && this.el && this.el.style) {
+      const p = Renderer.toScreen(anchor.x, anchor.y);
+      const halfW = 112;
+      const w = (Renderer.w || 900);
+      this.el.style.left = Math.round(clamp(p.x, halfW, Math.max(halfW, w - halfW))) + 'px';
+      this.el.style.top = Math.round(p.y - 14) + 'px';
+    }
+    return true;
+  },
+  close() {
+    if (!this.openState) return false;
+    this.openState = false;
+    if (this.el && this.el.classList) this.el.classList.remove('open');
+    return true;
+  },
+  isOpen() { return !!this.openState; },
+  toggle() { return this.openState ? this.close() : this.open(); },
+
+  onClick(e) {
+    const t = e && e.target;
+    const act = (t && t.closest) ? t.closest('[data-vinyl-act]') : null;
+    if (act && act.dataset) {
+      const a = String(act.dataset.vinylAct || '');
+      if (a === 'close') return this.close();
+      if (a === 'random') return this.random();
+      if (a === 'stop') return this.stop();
+    }
+    const row = (t && t.closest) ? t.closest('[data-vinyl-track]') : null;
+    if (row && row.dataset && row.dataset.vinylTrack !== undefined) {
+      return this.choose(parseInt(row.dataset.vinylTrack, 10) || 0);
+    }
+    return false;
+  },
+
+  /* per frame: follow the deck, open when it gets selected, keep the count
+     down honest. Nothing below the anchor running while the card is shut. */
+  frame() {
+    if (!this.el) this.init();
+    if (!this.el) return false;
+    const sel = (typeof InteractionController !== 'undefined' && InteractionController.selected)
+      ? InteractionController.selected() : null;
+    const selId = sel ? String(sel.id) : '';
+    /* the deck was just picked (a click on it, or E on the platter) */
+    if (selId !== this.autoFor) {
+      this.autoFor = selId;
+      if (sel && sel.type === 'recordPlayer') { if (!this.openState) this.open(); }
+      else if (this.openState) this.close();
+    }
+    if (!this.openState) return false;
+    /* the turntable may have been carried out of the room */
+    this.place();
+    if (!this.openState) return false;
+    /* one repaint per second, per sleeve change, per language change */
+    const secs = this.secs();
+    const idx = this.index();
+    const lang = (typeof I18N !== 'undefined' && I18N.lang) ? I18N.lang : '';
+    if (secs !== this.showedSecs || idx !== this.paintedIdx || lang !== this.paintedLang) this.paint();
+    return true;
   }
 };
 
@@ -10588,20 +10989,36 @@ const Multiplayer = {
      travel with it: the host's deck is the truth, a packet carries the
      crate index, and a guest only echoes what it was told. */
   vinylState() {
-    if (typeof AudioEngine === 'undefined' || !AudioEngine.vinylSnapshot) return { on: false, index: 0, id: '', song: '' };
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.vinylSnapshot) {
+      return { on: false, index: 0, id: '', song: '', playing: false, trackIndex: 0, remainingMs: 0, durationMs: 45000 };
+    }
     const s = AudioEngine.vinylSnapshot() || {};
     const crate = AudioEngine.vinylTrackAt ? AudioEngine.vinylTrackAt(s.index) : null;
     return {
       on: !!s.on,
       index: (s.index | 0),
       id: String(s.id || (crate && crate.id) || ''),
-      song: String(s.label || (crate && crate.title) || '')
+      song: String(s.label || (crate && crate.title) || ''),
+      /* how much of the 45-second side is left travels with the song, so a
+         guest hears the platter exactly where the room already is */
+      playing: !!s.on,
+      trackIndex: (s.index | 0),
+      remainingMs: Math.max(0, Math.round(s.remainingMs || 0)),
+      durationMs: AudioEngine.VINYL_DURATION_MS || 45000
     };
   },
   broadcastVinyl(state) {
     if (!this.active || this.applyingRemote > 0) return false;
     const v = state && state.on !== undefined ? state : this.vinylState();
-    this.send({ t: 'vinyl', on: !!v.on, index: (v.index | 0) });
+    const mine = this.vinylState();
+    const left = (typeof v.remainingMs === 'number' && Number.isFinite(v.remainingMs))
+      ? Math.max(0, Math.round(v.remainingMs)) : mine.remainingMs;
+    this.send({
+      t: 'vinyl',
+      on: !!v.on, index: (v.index | 0),
+      playing: !!v.on, trackIndex: (v.index | 0), remainingMs: left,
+      by: String(v.by || '')
+    });
     return true;
   },
   /* a packet never advances the crate: it names the record already on it */
@@ -10609,9 +11026,12 @@ const Multiplayer = {
     if (!v || typeof AudioEngine === 'undefined' || !AudioEngine.setVinyl) return false;
     this.applyingRemote++;
     try {
-      const on = !!(v.on && v.on !== 'off');
-      const index = (typeof v.index === 'number' && Number.isFinite(v.index)) ? (v.index | 0) : 0;
-      AudioEngine.setVinyl(on, { trackIndex: index, remote: true });
+      const on = !!(v.playing !== undefined ? v.playing : (v.on && v.on !== 'off'));
+      const raw = (typeof v.trackIndex === 'number' && Number.isFinite(v.trackIndex)) ? v.trackIndex : v.index;
+      const index = (typeof raw === 'number' && Number.isFinite(raw)) ? (raw | 0) : 0;
+      const left = (typeof v.remainingMs === 'number' && Number.isFinite(v.remainingMs)) ? v.remainingMs : undefined;
+      /* a remote drop restarts the named side; a remote lift is a plain stop */
+      AudioEngine.setVinyl(on, { trackIndex: index, remote: true, restart: on, remainingMs: left });
       /* the badge and the needle both read the furniture, so keep it honest */
       const deck = GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden);
       if (deck) deck.state = on ? 1 : 0;

@@ -3206,6 +3206,184 @@ test('vinyl: the needle travels to a guest and a late joiner hears the platter',
   `);
 });
 
+/* ---- VINYL: the picker — any sleeve, on demand, for exactly 45 s ------- */
+test('vinyl: the picker pins the exact sleeve, ducks the room and lifts at 45s', () => run(`
+  const was = { on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl, enabled: AudioEngine.enabled, by: AudioEngine.vinylBy };
+  const said = [];
+  AudioEngine.onVinyl = s => { said.push({ on: !!s.on, id: s.id, over: !!s.over, by: s.by }); };
+  AudioEngine.enabled = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  AudioEngine.vinylRemaining = 0; AudioEngine.vinylBy = '';
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  if (!deck) throw new Error('the preset room has no record player to put a needle on');
+  const deckState = deck.state | 0;
+  VinylPicker.init();
+  /* 1. every sleeve in the crate starts that exact record, at the top of the side */
+  const crate = AudioEngine.VINYL_TRACKS.map(t => t.id);
+  const labels = [];
+  let pinned = true, ducked = true, full = true;
+  for (let i = 0; i < crate.length; i++) {
+    const chose = VinylPicker.choose(i) === true;
+    const mix = AudioEngine.applyVinylMix();
+    if (!(chose && AudioEngine.vinylOn === true && AudioEngine.vinylTrack &&
+      AudioEngine.vinylTrack.id === crate[i] && (AudioEngine.vinylIndex | 0) === i)) pinned = false;
+    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS)) full = false;
+    if (!(Math.abs(mix.ambient - AudioEngine.AMBIENT_LEVEL * AudioEngine.VINYL_DUCK) < 1e-9 &&
+      mix.vinyl === AudioEngine.VINYL_LEVEL)) ducked = false;
+    if ((deck.state | 0) !== 1) pinned = false;          /* the deck comes on with it */
+    labels.push(AudioEngine.vinylTrack.label);
+  }
+  /* 2. the card is up, lists the whole crate and marks the sleeve spinning */
+  const card = VinylPicker.isOpen() === true &&
+    document.getElementById('vinylPicker').classList.contains('open');
+  const shown = VinylPicker.labels();
+  const rows = shown.rows;
+  const marked = rows.length === crate.length &&
+    rows[2].indexOf('♪') === 0 && rows[2].indexOf('45s') > 0 && rows[0].indexOf('♪') !== 0 &&
+    shown.now.indexOf('♪') === 0;
+  /* 3. the side runs out on its own after 45 s of frame time */
+  const step = 0.5;
+  let ticks = 0;
+  while (AudioEngine.vinylOn && ticks < 200) { AudioEngine.tickVinyl(step); ticks++; }
+  const ranOut = ticks === Math.ceil(AudioEngine.VINYL_DURATION_MS / 1000 / step);
+  const deckOff = (deck.state | 0) === 0 && AudioEngine.vinylOn === false &&
+    AudioEngine.vinylRemaining === 0;
+  const restored = Math.abs(AudioEngine.applyVinylMix().ambient - AudioEngine.AMBIENT_LEVEL) < 1e-9;
+  const noCard = Renderer.drawVinylBadge(Renderer.ctx, 0) === null;
+  const overSaid = said.length > 0 && said[said.length - 1].on === false &&
+    said[said.length - 1].over === true;
+  /* 4. switching mid-song rewinds the new side to a full 45 s */
+  VinylPicker.choose(0);
+  for (let i = 0; i < 60; i++) AudioEngine.tickVinyl(step);        /* 30 s in */
+  const halfWay = Math.abs(AudioEngine.vinylRemaining - 15000) < 1 &&
+    AudioEngine.vinylSecondsLeft() === 15;
+  VinylPicker.choose(2);
+  const rewound = AudioEngine.vinylOn === true && AudioEngine.vinylTrack.id === 'robbers' &&
+    AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS;
+  /* 5. Stop lifts the needle and hands the room back */
+  const stopped = VinylPicker.stop() === true && AudioEngine.vinylOn === false &&
+    (deck.state | 0) === 0 && AudioEngine.vinylRemaining === 0 &&
+    Math.abs(AudioEngine.applyVinylMix().ambient - AudioEngine.AMBIENT_LEVEL) < 1e-9;
+  /* 6. the card speaks four languages */
+  VinylPicker.choose(1);
+  const i18n = [];
+  for (const code of ['en', 'es', 'fr', 'zh']) {
+    I18N.set(code);
+    const l = VinylPicker.labels();
+    i18n.push([l.title, l.random, l.stop, l.idle, l.now].join('/'));
+  }
+  I18N.set('en');
+  const en = VinylPicker.labels();
+  const localized = new Set(i18n).size === 4 && en.title === 'Choose a record' &&
+    en.random === 'Random' && en.stop === 'Stop' && en.idle === 'Needle up' &&
+    en.now.indexOf('♪ To the Bone') === 0;
+  /* put the silent harness back exactly as it was */
+  VinylPicker.stop();
+  VinylPicker.close();
+  deck.state = deckState;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.vinylBy = was.by; AudioEngine.vinylRemaining = 0;
+  AudioEngine.onVinyl = was.hook; AudioEngine.enabled = was.enabled;
+  const ok = pinned && full && ducked && card && marked && ranOut && deckOff && restored &&
+    noCard && overSaid && halfWay && rewound && stopped && localized;
+  if (!ok) throw new Error('pinned=' + pinned + ' full=' + full + ' ducked=' + ducked +
+    ' card=' + card + ' marked=' + marked + ' ranOut=' + ranOut + '/' + ticks +
+    ' deckOff=' + deckOff + ' restored=' + restored + ' noCard=' + noCard +
+    ' over=' + overSaid + ' half=' + halfWay + ' rewound=' + rewound + ' stopped=' + stopped +
+    ' i18n=' + localized + ' rows=' + JSON.stringify(rows) + ' say=' + JSON.stringify(said));
+  'PASS crate=' + labels.join('>') + ' side=' + (AudioEngine.VINYL_DURATION_MS / 1000) + 's' +
+    ' ticks=' + ticks + ' rows=' + rows.join(' | ') + ' i18n=' + i18n.length;
+`));
+
+
+/* ---- VINYL: her own pick, and the 45 s side on the wire ---------------- */
+test('vinyl: she draws a random sleeve of her own and the wire carries the side', () => run(`
+  const was = { on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl, enabled: AudioEngine.enabled };
+  const said = [];
+  AudioEngine.onVinyl = s => { said.push({ on: !!s.on, id: s.id, by: s.by }); };
+  AudioEngine.enabled = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  const deckState = deck ? (deck.state | 0) : 0;
+  /* 1. the die never hands back the side that just played */
+  AudioEngine.vinylOn = true; AudioEngine.vinylIndex = 1;
+  AudioEngine.vinylTrack = AudioEngine.vinylTrackAt(1);
+  const draws = [];
+  let repeated = false, outOfCrate = false;
+  for (let i = 0; i < 40; i++) {
+    const idx = AudioEngine.randomVinylIndex();
+    if (!(idx >= 0 && idx < 3)) outOfCrate = true;
+    if (idx === (AudioEngine.vinylIndex | 0)) repeated = true;
+    AudioEngine.vinylIndex = idx;            /* pretend that one just played */
+    draws.push(idx);
+  }
+  const spread = new Set(draws).size >= 2;
+  let forced = true;
+  for (let i = 0; i < 20; i++) if (AudioEngine.randomVinylIndex(0) === 0) forced = false;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  /* 2. she walks to the credenza and drops a needle of her own */
+  const credenza = GridWorld.find('credenza');
+  if (!credenza) throw new Error('the preset room has no credenza to dance next to');
+  const played = [];
+  let npcOk = true, barked = true, full = true;
+  for (let i = 0; i < 4; i++) {
+    NPCAgent.job = { kind: 'vinyl', target: credenza.id, phase: 'walk' };
+    NPCAgent.path = [];
+    NPCAgent.onArrive(GridWorld);
+    const tr = AudioEngine.vinylTrack;
+    if (!tr || AudioEngine.vinylOn !== true) { npcOk = false; break; }
+    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS)) full = false;
+    if (deck && (deck.state | 0) !== 1) npcOk = false;
+    if (said.length === 0 || said[said.length - 1].by !== 'npc') npcOk = false;
+    /* she says a line about *that* record, out of the localized pool */
+    const pool = I18N.pool('barks.track.' + tr.id, []);
+    if (!pool.length || pool.indexOf(NPCAgent.bubble) < 0) barked = false;
+    if (!(NPCAgent.bubbleUntil > SimulationClock.elapsed)) barked = false;
+    played.push(tr.id);
+    NPCAgent.job = null;
+  }
+  let noRepeat = played.length === 4;
+  for (let i = 1; i < played.length; i++) if (played[i] === played[i - 1]) noRepeat = false;
+  /* 3. what the room hears: playing, which sleeve, and how much side is left */
+  const realSend = Multiplayer.send, realActive = Multiplayer.active;
+  const packets = [];
+  Multiplayer.send = m => { packets.push(m); return true; };
+  Multiplayer.active = true;
+  AudioEngine.onVinyl = snap => App.onVinylChange(snap);
+  VinylPicker.choose(1);
+  const first = packets[packets.length - 1] || {};
+  for (let i = 0; i < 40; i++) AudioEngine.tickVinyl(0.5);        /* 20 s of side */
+  Multiplayer.broadcastVinyl();
+  const beat = packets[packets.length - 1] || {};
+  const heap = Multiplayer.vinylState();
+  const wire = first.t === 'vinyl' && first.playing === true && first.trackIndex === 1 &&
+    first.remainingMs === AudioEngine.VINYL_DURATION_MS &&
+    beat.t === 'vinyl' && beat.playing === true && beat.trackIndex === 1 &&
+    beat.remainingMs === 25000 && heap.trackIndex === 1 && heap.remainingMs === 25000 &&
+    heap.durationMs === AudioEngine.VINYL_DURATION_MS &&
+    AudioEngine.vinylSnapshot().playing === true &&
+    AudioEngine.vinylSnapshot().remainingMs === 25000;
+  Multiplayer.send = realSend; Multiplayer.active = realActive;
+  /* put the room back the way we found it */
+  VinylPicker.stop(); VinylPicker.close();
+  if (deck) deck.state = deckState;
+  AudioEngine.onVinyl = was.hook; AudioEngine.enabled = was.enabled;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.vinylRemaining = 0;
+  const ok = !repeated && !outOfCrate && spread && forced && npcOk && barked && full &&
+    noRepeat && wire;
+  if (!ok) throw new Error('repeated=' + repeated + ' out=' + outOfCrate + ' spread=' + spread +
+    ' forced=' + forced + ' npc=' + npcOk + ' bark=' + barked + ' full=' + full +
+    ' noRepeat=' + noRepeat + ' wire=' + wire + ' draws=' + draws.join('') +
+    ' played=' + played.join('>') + ' packets=' + JSON.stringify(packets) +
+    ' bubble=' + NPCAgent.bubble);
+  'PASS draws=' + draws.slice(0, 12).join('') + ' shePlayed=' + played.join('>') +
+    ' packets=' + packets.length + ' side=' + (heap.remainingMs / 1000) + 's left';
+`));
+
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
