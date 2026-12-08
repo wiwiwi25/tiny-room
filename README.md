@@ -1,8 +1,9 @@
 # Tiny Room — Reactive Roommate
 
 A botanical lo-fi apartment in a single HTML file: procedural PixBuf pixel art,
-a Web Audio synthesizer (no samples), an isometric room you can rearrange, and a
-roommate who keeps a routine and remembers what you moved.
+a Web Audio synthesizer (only the three records are real `.mp3` files), an
+isometric room you can rearrange, and a roommate who keeps a routine and
+remembers what you moved.
 
 Open `index.html` and press **Get Started**. No build step, no dependencies.
 
@@ -76,10 +77,34 @@ also a second, louder little band. Three records live in `AudioEngine.VINYL_TRAC
 | To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — the chorus "*Have I ever told you / I want you to the bone*", every syllable pushed off the beat: · · C5 · C5 · B4 · A4 · G4 · A4(4) / · · A4 · G4 · F4 · G4 · A4 · G4(4) / · · F4 · G4 · A4 · C5 · D5 · C5 · A4 · / G4 · · F4 · · G4 · F4(6), `rhodes` (bell tine over a warm chorus body) |
 | Robbers | The 1975 | 99 | E major | E B C#m7 A — the clean-guitar riff in eighths, then the vocal: E5 · B4 · G#4 · B4 · D#5 · B4 · G#4 · B4 · / D#5 · B4 · F#4 · B4 · C#5 · B4 · F#4 · B4 · / G#5 · · F#5 · · E5(4) B4(4) / G#5 · · F#5 · · E5(6) — "*now everybody's dead*", ringing into the echo, `pluck` (chorus pick with sine harmonics) |
 
-Nothing is sampled: each track is a lead sheet written in note names
-(`chords[]`, `bass[]`, `lead[]`, `voice`) and `AudioEngine.noteHz()` resolves
-the names to Hz once per sheet. The grid is sixteen sixteenths to the bar —
-`VINYL_BAR_STEPS` 16, `VINYL_STEPS` 64 for the hook, one step =
+**Three files, three fallbacks.** Each sleeve names its own record (`src`), and
+the audio you hear is that file, streamed straight from the repo:
+
+| Sleeve | File |
+|---|---|
+| About You | `assets/about-you.mp3` |
+| To the Bone | `assets/to-the-bone.mp3` |
+| Robbers | `assets/robbers.mp3` |
+
+`startVinylAudio()` keeps one `HTMLAudioElement` per sleeve (`preload='auto'`,
+`crossOrigin='anonymous'`), seeks it to whatever is left of the side
+(`currentTime = (VINYL_DURATION_MS − remainingMs) / 1000`, so a guest joining
+mid-side lands on the same second as the host) and plays it at
+`VINYL_AUDIO_VOLUME` (0.85), with a 140 ms needle whisper at `VINYL_NEEDLE`
+(0.006 — under a hundredth of full scale) underneath. Nothing about the file
+goes through the Web Audio graph, so muting (**SND**) parks the element itself:
+`setEnabled(false)` mutes it and stops it at once, and unmuting starts the same
+side again from the clock. It never throws and never leaves the room silent — a
+404 or a codec the browser refuses marks that `src` for the session and a
+blocked autoplay is retried on the next gesture (`unlock()`), and either way
+`scheduleVinyl()` stops keeping quiet so the synthesized arrangement below
+finishes the side. `assets/.gitkeep` keeps the folder tracked; the three
+filenames above are exactly what the crate asks for.
+
+Everything else is synthesized: each track also carries a lead sheet written in
+note names (`chords[]`, `bass[]`, `lead[]`, `voice`) and `AudioEngine.noteHz()`
+resolves the names to Hz once per sheet. The grid is sixteen sixteenths to the
+bar — `VINYL_BAR_STEPS` 16, `VINYL_STEPS` 64 for the hook, one step =
 `(60 / bpm) / 4` seconds — and `lead[]` is written the way the line is played: a
 flat run of the bar's sixteen tokens where a note name is an onset and `0` is a
 real rest, with `['A4', 4]` for a note held four sixteenths (an eighth note is
@@ -125,8 +150,12 @@ that is what the picker and a network packet both do.
 leaves a ghost timer behind. When it reaches zero the needle lifts itself: the
 `recordPlayer`'s `state` flips back to 0, the room's ambient loop ramps back up
 over `VINYL_RESTORE` (0.8 s), the now-playing card disappears and she says the
-side is over. Picking another sleeve mid-song rewinds the new side to a full
-45 s.
+side is over. The last two seconds are a ramp, not a cut: while
+`remainingMs <= VINYL_FADE_MS` (2000) `tickVinyl()` walks the file's volume down
+`VINYL_AUDIO_VOLUME × remaining / VINYL_FADE_MS` to 0 — 0.85 → 0.42 → 0.21 → 0
+— and the element is then parked at 0 s as the needle lifts and the room comes
+back over `VINYL_RESTORE`. Picking another sleeve mid-song rewinds the new side
+to a full 45 s.
 
 **She picks her own.** During her *vinyl* activity she digs through the crate
 herself: `AudioEngine.randomVinylIndex()` draws a sleeve at random but never
@@ -135,9 +164,10 @@ says a line about *that* record (localized `barks.track.<id>` pools).
 
 The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpass)
 → master` — so the room's mood filter never muffles it. While it spins the
-ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record steps
+ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.12` and the record steps
 forward, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out). The
-mix is a groove plus one voice: the chord is a low-passed triangle + sine pad at
+synth band — the fallback, and what covers the moment a file is still buffering
+— is a groove plus one voice: the chord is a low-passed triangle + sine pad at
 `VINYL_PAD_GAIN` (0.05), strummed at the top of the bar and pulsed under it, the
 bass is a sine sub + triangle body + a quiet octave for small speakers, and the
 hook is the sleeve's own instrument at `VINYL_LEAD_GAIN` (0.36) — so the melody
@@ -178,7 +208,10 @@ own *vinyl* activity and a saved layout all agree. In a shared room the needle
 travels too — `room_snapshot` carries `vinyl: { on, index, playing, trackIndex,
 remainingMs, durationMs }` for a late joiner and a `vinyl` packet follows every
 needle drop, applied with `setVinyl(on, { remote: true })` so a guest only
-echoes what the host chose and picks the side up where the room already is.
+echoes what the host chose and picks the side up where the room already is —
+both sides of the wire seek the same file to `(45 000 − remainingMs) / 1000`, so
+the host and every guest are on the same second of the same `.mp3`, and a lift
+parks the guest's element at 0 s.
 
 ## Controls
 
@@ -261,7 +294,7 @@ the drop because the seat under the cursor was taken.
 
 ## Tests
 
-`.smoke.js` runs the game script inside a stubbed DOM with 90 assertions
+`.smoke.js` runs the game script inside a stubbed DOM with 94 assertions
 covering the renderer, the roommate's mind, the poke ladder and her hiss
 lock, per-player grudges, the mood-driven soundtrack, the material foley,
 the four-language UI (every key translated, a live switch that repaints the
@@ -276,7 +309,7 @@ guest, empty/over-long/markup lines sanitized, the fifteen-line log, Enter and
 Escape and SEND, the CHAT chip and the translated composer labels in
 en/es/fr/zh), the record player (three needle drops walking the crate, every
 lead sheet resolving to real Hz, the pins a network packet uses, its own
-low-pass bus with the room ducking to ~0.15 and coming back, crackle in and
+low-pass bus with the room ducking to ~0.12 and coming back, crackle in and
 out, a full 64-step loop of all three songs against a stub `AudioContext`,
 the surface bed capped at a tenth of the old hiss with its band dulled to
 900 Hz – 2.6 kHz, the micro-pops soft, short and sparse, every voice on the
@@ -295,8 +328,16 @@ furniture, the packet keeping the crate index, the
 card tracking the turntable in four languages and muting never throwing, the
 crate picker pinning the exact sleeve with the room ducked and the needle
 lifting itself after 45 s of frame time and a mid-song switch rewinding the new
-side, her random draw never repeating the last record, and the 45-second side
-travelling over the wire with `playing`, `trackIndex` and `remainingMs`) and
+side, her random draw never repeating the last record, the 45-second side
+travelling over the wire with `playing`, `trackIndex` and `remainingMs`, and
+the real record itself: every sleeve naming its `assets/*.mp3`, the file
+wired into an `<audio>` element at 0.85 with the room at 0.12 and the synth
+yielding to it, the last two seconds ramping 0.85 → 0.42 → 0.21 → 0 before the
+needle lifts and the element is parked at 0 s, a blocked autoplay (a handled
+rejection, never an unhandled one) and a 404 (`onerror`) both handing the side
+back to the synth — the blocked file retried on the next gesture — while mute
+silences the file instantly and unmute resumes it, and a guest seeking the same
+file to the same second from `trackIndex` + `remainingMs`) and
 multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 

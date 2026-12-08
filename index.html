@@ -3874,17 +3874,32 @@ const AudioEngine = {
      white-noise roar.
      VINYL_TRACKS (below the engine) is the crate: the picker names a record
      outright, E / a click on the deck advances it 0 → 1 → 2 → 0, and every
-     side is exactly VINYL_DURATION_MS long — the needle lifts itself.      */
+     side is exactly VINYL_DURATION_MS long — the needle lifts itself.
+     Each sleeve also names a real file (`src`, in assets/) and that .mp3 is
+     what you hear; the arrangement below is the fallback band, so a missing
+     or blocked file still leaves the room with a record playing.           */
   AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
   VINYL_LEVEL: 1.05,          /* the record's master — headroom for the
                                  groove + chorus lead + echo tail stack     */
-  VINYL_DUCK: 0.18,           /* the room while a record is on (× ambient) */
+  VINYL_DUCK: 0.14,           /* the room while a record is on (× ambient)
+                                 — 0.85 × 0.14 ≈ 0.12, so the song is clear */
   VINYL_RAMP: 0.4,            /* s the vinyl fades in, the room steps back */
   VINYL_RESTORE: 0.8,         /* s the room takes to come back up          */
   VINYL_CUTOFF: 4200,         /* warm low-pass across the whole record     */
   VINYL_BAR_STEPS: 16,        /* one bar = sixteen sixteenth notes         */
   VINYL_STEPS: 64,            /* four bars × 16 = one four-bar hook        */
   VINYL_DURATION_MS: 45000,   /* one side: 45 s, then the needle lifts     */
+  /* ---- the real record: one .mp3 per sleeve --------------------------
+     Every entry in the crate names its own file (VINYL_TRACKS[*].src) and
+     startVinylAudio() plays it through an <audio> element at
+     VINYL_AUDIO_VOLUME while the room ducks to ~0.12 underneath. Nothing of
+     it runs through the Web Audio graph, so a blocked autoplay, a 404 or a
+     codec the browser cannot decode costs nothing: the element goes quiet,
+     vinylAudioLive() turns false and scheduleVinyl() hands the side to the
+     synth arrangement below without a thrown error or a silent room.     */
+  VINYL_AUDIO_VOLUME: 0.85,   /* the file's own level — warm, never loud   */
+  VINYL_FADE_MS: 2000,        /* the last two seconds of a side fade out   */
+  VINYL_NEEDLE: 0.006,        /* the needle's warmth: under a hundredth    */
   VINYL_VOICES: ['dreamy', 'rhodes', 'pluck'],   /* one instrument per sleeve */
   /* ---- the mix: two layers, one whisper of surface noise ------------- */
   VINYL_PAD_GAIN: 0.05,       /* the chord layer: soft, warm, far below    */
@@ -3907,6 +3922,18 @@ const AudioEngine = {
   vinylOver: false,           /* true for the one snapshot that auto-stopped*/
   vinylTimer: null, vinylStep: 0, vinylNext: 0,
   vinylPops: 0,               /* micro-pops played (tests / diagnostics)   */
+  /* the file player: one <audio> element, reused per sleeve. `vinylAudioOk`
+     means the file is ours and the synth keeps out of the way; a src in
+     `vinylAudioBad` never loads at all, so the synth plays that side. */
+  vinylAudio: null,           /* the HTMLAudioElement holding the .mp3     */
+  vinylAudioSrc: '',          /* which file it is holding right now        */
+  vinylAudioOk: false,        /* this side belongs to the file, not the synth */
+  vinylAudioPending: false,   /* play() is in flight: the synth holds back */
+  vinylAudioBlocked: false,   /* autoplay refused — retried on the next drop */
+  vinylAudioBad: {},          /* src -> why it failed (404, codec, net)    */
+  vinylAudioVolume: 0,        /* its volume now, 0 .. VINYL_AUDIO_VOLUME   */
+  vinylAudioMisses: 0,        /* files that never arrived (diagnostics)    */
+  vinylNeedles: 0,            /* needle drops sounded (tests / diagnostics) */
   onVinyl: null,              /* set by App.boot: announce the needle drop */
   /* ---- mood machine ---------------------------------------------------
      One low-pass filter sits between the music bus and the master, so a
@@ -4052,18 +4079,31 @@ const AudioEngine = {
     if (ctx.state === 'suspended') ctx.resume();
     this.unlocked = true;
     if (this.musicOn) this.startMusic();
+    /* a file the browser refused to autoplay gets its second chance on this
+       gesture; it joins the side where the clock already is, so the synth
+       that was covering for it hands over without a seam */
+    if (this.vinylAudioBlocked && this.vinylOn) {
+      this.vinylAudioBlocked = false;
+      this.startVinylAudio();
+    }
   },
   setEnabled(on) {
     this.enabled = !!on;
     if (this.master) this.master.gain.value = on ? 0.85 : 0;
     /* muting silences the record player too, but the needle stays on the
        record: the surface noise stops with everything else, and unmuting
-       starts the same record again instead of losing it */
+       starts the same record again instead of losing it. The .mp3 sits
+       outside the Web Audio graph, so it is muted and parked here by hand —
+       muted first (instantly, even mid-buffer), then paused at 0 s. */
     if (!on) {
+      if (this.vinylAudio) { try { this.vinylAudio.muted = true; } catch (e) { /* a stub */ } }
+      this.stopVinylAudio(true);
       this.stopVinylTimer();
       this.stopCrackle();
-    } else if (this.vinylOn && this.unlocked && this.ctx) {
-      this.startVinyl();
+    } else {
+      if (this.vinylAudio) { try { this.vinylAudio.muted = false; } catch (e) { /* a stub */ } }
+      if (this.vinylOn && this.unlocked && this.ctx) this.startVinyl();
+      else if (this.vinylOn) this.startVinylAudio();
     }
   },
   setMusic(on) {
@@ -4666,10 +4706,23 @@ const AudioEngine = {
     if (!this.vinylOn) return false;
     const secs = (typeof dt === 'number' && isFinite(dt) && dt > 0) ? Math.min(dt, 0.5) : 0;
     if (!secs) return false;
+    /* while the real record spins it keeps its own time: the badge dances to
+       the song's tempo (the synth is not stepping), and the file's volume
+       follows the clock below, so the last VINYL_FADE_MS of the side is one
+       smooth glide to silence instead of a cut */
+    if (this.vinylAudioLive()) {
+      const bpm = (this.vinylTrack && this.vinylTrack.bpm > 0) ? this.vinylTrack.bpm : 96;
+      const steps = this.VINYL_STEPS > 0 ? this.VINYL_STEPS : 64;
+      this.vinylStep = (this.vinylStep + secs * bpm * 0.25) % steps;  /* 16ths */
+    }
     this.vinylRemaining = Math.max(0, (this.vinylRemaining || 0) - secs * 1000);
+    if (this.vinylAudioLive()) {
+      this.vinylAudioSetVolume(this.vinylAudioVolAt(this.vinylRemaining));
+    }
     if (this.vinylRemaining > 0) return false;
     this.vinylRemaining = 0;
-    /* the furniture is the truth: the deck flips back to "off" with the needle */
+    /* the needle lifts and the file is parked at 0 s before the room comes
+       back up over VINYL_RESTORE (0.8 s) — see setVinyl(false) */
     const deck = (typeof GridWorld !== 'undefined' && GridWorld.objects)
       ? GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden) : null;
     if (deck) deck.state = 0;
@@ -4688,8 +4741,13 @@ const AudioEngine = {
     this.vinylStep = 0;
     this.stopVinylTimer();
     const ctx = this.init();
+    /* the record comes up first, so the needle's warmth lands on a bus that
+       is already opening instead of under a closed one */
+    if (ctx) this.rampBus(this.vinylBus, this.VINYL_LEVEL, this.VINYL_RAMP);
+    /* then the real record — the sleeve's own .mp3 — whether or not this
+       browser gave us a Web Audio context to fall back on */
+    this.startVinylAudio();
     if (!ctx) return false;
-    this.rampBus(this.vinylBus, this.VINYL_LEVEL, this.VINYL_RAMP);
     this.startCrackle(ctx);
     /* the echo is a dotted eighth of *this* song's beat */
     this.setVinylEcho(this.vinylTrack && this.vinylTrack.bpm);
@@ -4699,12 +4757,197 @@ const AudioEngine = {
   },
   stopVinyl() {
     this.stopVinylTimer();
+    /* the needle lifts: the file is paused and rewound, the bus glides down */
+    this.stopVinylAudio(true);
     this.rampBus(this.vinylBus, 0, this.VINYL_RAMP * 2);
     this.stopCrackle();
     return true;
   },
   stopVinylTimer() {
     if (this.vinylTimer) { clearInterval(this.vinylTimer); this.vinylTimer = null; }
+    return true;
+  },
+  /* ---- the real record: the sleeve's own .mp3 --------------------------
+     Every sleeve names a file (VINYL_TRACKS[*].src) and this is the little
+     file player that sounds it: one HTMLAudioElement, created once per song
+     and reused, played straight out of the element at VINYL_AUDIO_VOLUME
+     while the room sits ducked to ~0.12 underneath (see ambientTarget), so
+     the song comes through clear. It never throws and never leaves the room
+     silent: a missing file, a codec the browser refuses or an autoplay block
+     all end up in vinylAudioFailed(), which blacklists that src (or, for an
+     autoplay block, waits for the next drop) and lets scheduleVinyl() finish
+     the side on the synth arrangement below.                            */
+  vinylAudioCtor() {
+    if (typeof window !== 'undefined' && typeof window.Audio === 'function') return window.Audio;
+    if (typeof Audio !== 'undefined' && typeof Audio === 'function') return Audio;
+    return null;            /* a harness without media: the synth plays it */
+  },
+  vinylAudioMake(src) {
+    const Ctor = this.vinylAudioCtor();
+    if (!Ctor || !src) return null;
+    let el = null;
+    try { el = new Ctor(); } catch (e) { el = null; }
+    if (!el) return null;
+    try {
+      el.preload = 'auto';
+      el.crossOrigin = 'anonymous';
+      el.loop = false;
+      el.volume = 0;                /* the fade-up happens in startVinylAudio */
+      el.muted = false;
+      if ('playsInline' in el) el.playsInline = true;
+      el.src = src;
+    } catch (e) { /* a locked-down element still has a src worth trying */ }
+    /* a 404, a decode failure or a dropped connection must never reach the
+       game: the sleeve is marked and the synth plays that side instead */
+    el.onerror = () => { this.vinylAudioFailed('media'); };
+    el.onended = () => { this.vinylAudioEnded(); };
+    return el;
+  },
+  /* the element for this sleeve — created once, then reused, so going back to
+     a record that already played never re-downloads it */
+  vinylAudioFor(tr) {
+    const src = (tr && tr.src) ? String(tr.src) : '';
+    if (!src) return null;
+    if (this.vinylAudioBad && this.vinylAudioBad[src]) return null;
+    if (this.vinylAudio && this.vinylAudioSrc === src) return this.vinylAudio;
+    this.stopVinylAudio(true);
+    const el = this.vinylAudioMake(src);
+    if (!el) return null;
+    this.vinylAudio = el;
+    this.vinylAudioSrc = src;
+    this.vinylAudioVolume = 0;
+    return el;
+  },
+  /* is a real record sounding this side? While it is, the synth keeps out of
+     the way (scheduleVinyl) so the file is heard on its own — and the moment
+     it turns false the synth steps back in and finishes the side. */
+  vinylAudioLive() {
+    const el = this.vinylAudio;
+    if (!el) return false;
+    if (this.vinylAudioBad && this.vinylAudioBad[this.vinylAudioSrc]) return false;
+    if (this.vinylAudioPending) return true;      /* play() is still in flight */
+    if (!this.vinylAudioOk) return false;
+    return !el.paused && !el.ended;
+  },
+  /* how loud the file should be with `remainingMs` of side left: full
+     VINYL_AUDIO_VOLUME until the last VINYL_FADE_MS, then a straight line down
+     to silence — the smooth ramp the needle deserves. */
+  vinylAudioVolAt(remainingMs) {
+    const full = this.VINYL_AUDIO_VOLUME > 0 ? this.VINYL_AUDIO_VOLUME : 0.85;
+    const fade = this.VINYL_FADE_MS > 0 ? this.VINYL_FADE_MS : 2000;
+    const left = (typeof remainingMs === 'number' && isFinite(remainingMs)) ? remainingMs : fade;
+    if (left >= fade) return full;
+    if (left <= 0) return 0;
+    return Math.round(full * (left / fade) * 10000) / 10000;
+  },
+  vinylAudioSetVolume(v) {
+    const el = this.vinylAudio;
+    const vol = Math.max(0, Math.min(1, (typeof v === 'number' && isFinite(v)) ? v : 0));
+    this.vinylAudioVolume = vol;
+    if (!el) return false;
+    try { el.volume = vol; } catch (e) { return false; }
+    return true;
+  },
+  /* the needle drops on the file. `remainingMs` is what is left of the side:
+     a fresh drop starts at 0 s, and a guest walking in mid-side is seeked to
+     exactly where the room already is (VINYL_DURATION_MS − remainingMs), so
+     both speakers are on the same second of the same song. */
+  startVinylAudio(remainingMs) {
+    const tr = this.vinylTrack;
+    if (!tr || !this.enabled) return false;
+    const total = this.VINYL_DURATION_MS > 0 ? this.VINYL_DURATION_MS : 45000;
+    const left = (typeof remainingMs === 'number' && isFinite(remainingMs))
+      ? Math.max(0, Math.min(total, remainingMs))
+      : Math.max(0, Math.min(total, this.vinylRemaining || total));
+    const elapsed = Math.max(0, (total - left) / 1000);
+    const el = this.vinylAudioFor(tr);
+    if (!el) return false;
+    try {
+      if (el.readyState === 0 && typeof el.load === 'function') el.load();
+      el.currentTime = elapsed > 0.05 ? elapsed : 0;
+    } catch (e) { /* a stub element has no clock: the side starts at the top */ }
+    this.vinylAudioOk = true;       /* ours until the browser says otherwise */
+    this.vinylAudioPending = true;
+    this.vinylAudioBlocked = false;
+    this.vinylAudioSetVolume(this.vinylAudioVolAt(left));
+    this.vinylNeedleDrop(this.ctx ? this.ctx.currentTime : 0);
+    let playing = null;
+    try {
+      playing = el.play();
+    } catch (e) {
+      this.vinylAudioFailed(e);
+      return false;
+    }
+    /* a rejected promise is a *handled* one here: that second argument is
+       what keeps an autoplay block or a 404 out of the console */
+    if (playing && typeof playing.then === 'function') {
+      playing.then(() => {
+        this.vinylAudioPending = false;
+        if (!this.vinylAudioBlocked) this.vinylAudioOk = true;
+      }, err => { this.vinylAudioFailed(err); });
+    } else {
+      this.vinylAudioPending = false;
+    }
+    return true;
+  },
+  /* put the file down: paused, rewound to 0 s and silent, so the next drop
+     starts at the top and the needle lifts without a trailing sound */
+  stopVinylAudio(reset) {
+    this.vinylAudioOk = false;
+    this.vinylAudioPending = false;
+    this.vinylAudioVolume = 0;
+    const el = this.vinylAudio;
+    if (!el) return false;
+    try {
+      el.pause();
+      if (reset !== false) el.currentTime = 0;
+      el.volume = 0;
+    } catch (e) { /* a stub element is already quiet */ }
+    return true;
+  },
+  /* the file did not make it. A missing/404 file or a codec the browser cannot
+     decode marks that src for the rest of the session (the synth plays that
+     side from now on); an autoplay block is not the file's fault, so it is
+     only retried on a later drop. Either way nothing is thrown, nothing is
+     left unhandled, and the record keeps playing on the synth. */
+  vinylAudioFailed(err) {
+    const src = this.vinylAudioSrc || '';
+    const raw = (err && (err.name || err.code)) ? String(err.name || err.code) : 'media';
+    const blocked = raw === 'NotAllowedError' || raw === 'AbortError';
+    if (src && !blocked) (this.vinylAudioBad || (this.vinylAudioBad = {}))[src] = raw;
+    this.vinylAudioBlocked = blocked;
+    this.vinylAudioOk = false;
+    this.vinylAudioPending = false;
+    this.vinylAudioVolume = 0;
+    this.vinylAudioMisses = (this.vinylAudioMisses | 0) + 1;
+    const el = this.vinylAudio;
+    if (el) {
+      try { el.pause(); } catch (e) { /* nothing to pause */ }
+      try { el.currentTime = 0; } catch (e) { /* nothing to rewind */ }
+      try { el.volume = 0; } catch (e) { /* nothing to silence */ }
+    }
+    /* the synth takes the grid back over from here — whole steps only */
+    const steps = this.VINYL_STEPS > 0 ? this.VINYL_STEPS : 64;
+    const at = Math.floor(this.vinylStep || 0) % steps;
+    this.vinylStep = at > 0 ? at : 0;
+    return true;
+  },
+  /* the file ran out before the 45 s were up (a short side): the synth takes
+     the rest rather than leaving the room in silence */
+  vinylAudioEnded() {
+    this.vinylAudioOk = false;
+    this.vinylAudioPending = false;
+    return true;
+  },
+  /* the needle lands in the groove: 140 ms of warm, dull noise at
+     VINYL_NEEDLE (0.006 — under a hundredth of full scale). You feel it
+     arrive; it is never a click. */
+  vinylNeedleDrop(t) {
+    const amp = this.VINYL_NEEDLE > 0 ? this.VINYL_NEEDLE : 0.006;
+    if (this.enabled === false) return false;
+    const at = (typeof t === 'number' && isFinite(t)) ? t : (this.ctx ? this.ctx.currentTime : 0);
+    this.vinylNeedles = (this.vinylNeedles | 0) + 1;
+    this.noise(0.14, amp, at, 600, 3200, this.vinylBus);
     return true;
   },
   /* the needle lands: a whisper of surface noise under the whole song. The
@@ -4766,6 +5009,11 @@ const AudioEngine = {
     const ctx = this.ctx;
     if (!ctx || !this.vinylOn || !this.enabled) return false;
     if (ctx.state === 'suspended') return false;
+    /* a real record is sounding this side: the synth keeps out of its way, so
+       the .mp3 is heard on its own. It is also the whole fallback — the moment
+       the file turns out to be missing or blocked, vinylAudioLive() is false
+       and this loop takes the side back over. */
+    if (this.vinylAudioLive()) return false;
     if (typeof ctx.createOscillator !== 'function') return false;
     const tr = this.resolveTrack(this.vinylTrack);
     if (!tr) return false;
@@ -5122,8 +5370,14 @@ AudioEngine.CHORDS = {
   ]
 };
 /* =====================================================================
-   7c. THE CRATE — three records, and the hook off each one
-   Each entry is a lead sheet, not audio: sixteen sixteenth-notes to a bar and
+   7c. THE CRATE — three records, their files, and the hook off each one
+   Each entry names a real file (`src`, in assets/) and a lead sheet. The file
+   is what you hear: startVinylAudio() plays it through an <audio> element at
+   VINYL_AUDIO_VOLUME, seeked to whatever is left of the side, while the room
+   ducks to ~0.12. The lead sheet below is the fallback band — a missing,
+   undecodable or autoplay-blocked file hands the side straight to it, so the
+   room is never silent and never throws (see vinylAudioFailed).
+   The sheet is not audio: sixteen sixteenth-notes to a bar and
    four bars to the hook (AudioEngine.VINYL_STEPS = 64), chord symbols spelled
    in note names so the engine can resolve them to Hz itself (see
    AudioEngine.noteHz). `lead` is written the way the line is sung — a flat
@@ -5176,6 +5430,7 @@ AudioEngine.VINYL_TRACKS = [
        climbs to A5 in the third bar. Dream-pop wall of sound: pulse on 2,
        soft kick on all four beats, a soft brush on 2 and 4. */
     id: 'about-you', label: 'About You', title: 'About You', artist: 'The 1975',
+    src: 'assets/about-you.mp3',            /* the record itself         */
     bpm: 96, key: 'D major', voice: 'dreamy',
     chords: [
       { name: 'Dmaj7', root: 'D3', tones: ['D3', 'F#3', 'A3', 'C#4'] },
@@ -5214,6 +5469,7 @@ AudioEngine.VINYL_TRACKS = [
        syncopation is the hook: the vocal pushes off the beat (· · · A4 C5 ·
        C5…) and bar 4 falls home on the long F4. Syncopated bass, soft brush. */
     id: 'to-the-bone', label: 'To the Bone', title: 'To the Bone', artist: 'Pamungkas',
+    src: 'assets/to-the-bone.mp3',          /* the record itself         */
     bpm: 78, key: 'F major', voice: 'rhodes',
     chords: [
       { name: 'Fmaj7', root: 'F3', tones: ['F3', 'A3', 'C4', 'E4'] },
@@ -5253,6 +5509,7 @@ AudioEngine.VINYL_TRACKS = [
        The dotted-eighth echo on the lead bus is half of the sound. Crisp
        brush on beats 2 and 4, eighths in the bass. */
     id: 'robbers', label: 'Robbers', title: 'Robbers', artist: 'The 1975',
+    src: 'assets/robbers.mp3',              /* the record itself         */
     bpm: 99, key: 'E major', voice: 'pluck',
     chords: [
       { name: 'E', root: 'E3', tones: ['E3', 'G#3', 'B3'] },

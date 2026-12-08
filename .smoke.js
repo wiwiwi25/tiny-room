@@ -3789,6 +3789,339 @@ test('vinyl: sixteen steps a bar, a kick on every beat and a strummed pad', () =
 `));
 
 
+/* ---- VINYL: the real record — the .mp3 per sleeve, and its fallback -----
+   Each sleeve names its own file and the engine sounds it through an
+   HTMLAudioElement. The harness has no media element at all, so `window.Audio`
+   is stubbed with something that records every call the file player makes —
+   plus a stub `AudioContext`, so the synth fallback can be watched taking the
+   side over when a file is blocked or missing.                          */
+const vinylAudioStubs = `
+  function fParam(v) {
+    return { value: v, setValueAtTime(x) { this.value = x; return this; },
+      linearRampToValueAtTime(x) { this.value = x; return this; },
+      exponentialRampToValueAtTime(x) { this.value = x; return this; },
+      setTargetAtTime(x) { this.value = x; return this; },
+      cancelScheduledValues() { return this; }, cancelAndHoldAtTime() { return this; } };
+  }
+  function fNode(kind) {
+    const n = { kind, type: '', buffer: null, loop: false, on: false, startAt: -1, stopAt: -1,
+      connect(t) { n.to = t; return t; }, disconnect() { return n; },
+      start(t) { n.on = true; n.startAt = t || 0; }, stop(t) { n.on = false; n.stopAt = t || 0; } };
+    n.gain = fParam(1); n.frequency = fParam(440); n.detune = fParam(0);
+    n.Q = fParam(1); n.playbackRate = fParam(1); n.pan = fParam(0);
+    return n;
+  }
+  function FakeAC() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.destination = fNode('destination');
+    this.createGain = () => fNode('gain');
+    this.createBiquadFilter = () => fNode('filter');
+    this.createOscillator = () => fNode('osc');
+    this.createBufferSource = () => fNode('buf');
+    this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
+      sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+    this.resume = () => {}; this.suspend = () => {};
+  }
+  /* one <audio> stand-in: it records src/preload/crossOrigin/volume/currentTime
+     and answers play() three ways — 'ok', 'reject' (an autoplay block, whose
+     rejection handler it proves was attached) or 'throw' */
+  function FakeAudio() {
+    const el = {
+      src: '', preload: '', crossOrigin: '', loop: true, muted: false,
+      volume: 1, currentTime: 0, paused: true, ended: false, readyState: 4,
+      plays: 0, handled: false, loaded: 0,
+      onerror: null, onended: null,
+      play() {
+        el.plays++;
+        const mode = FakeAudio.mode;      /* read live, so a test can flip it */
+        if (mode === 'throw') throw new Error('play() refused');
+        el.paused = false;
+        if (mode === 'reject') {
+          return { then(ok, err) {
+            el.handled = typeof err === 'function';
+            if (el.handled) err({ name: 'NotAllowedError' });
+            return { catch() {} };
+          } };
+        }
+        return { then(ok) { if (typeof ok === 'function') ok(); return { catch() {} }; } };
+      },
+      pause() { el.paused = true; },
+      load() { el.loaded++; }
+    };
+    FakeAudio.made.push(el);
+    return el;
+  }
+  FakeAudio.made = [];
+  FakeAudio.mode = 'ok';
+  /* a clean engine + both stubs, handed over exactly as a browser would */
+  function vinylRig(mode) {
+    FakeAudio.made.length = 0;
+    FakeAudio.mode = mode || 'ok';
+    FakeAudio.hook = AudioEngine.onVinyl;
+    FakeAudio.musicOn = AudioEngine.musicOn;
+    window.Audio = FakeAudio;
+    window.AudioContext = FakeAC;
+    AudioEngine.stopVinylTimer(); AudioEngine.stopMusic(); AudioEngine.stopCrackle();
+    AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+    AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+    AudioEngine.vinylLeadBus = null; AudioEngine.vinylEcho = null; AudioEngine.vinylCrackle = null;
+    AudioEngine.enabled = true; AudioEngine.unlocked = true; AudioEngine.musicOn = true;
+    AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+    AudioEngine.vinylRemaining = 0; AudioEngine.vinylStep = 0; AudioEngine.vinylNext = 0;
+    AudioEngine.vinylAudio = null; AudioEngine.vinylAudioSrc = '';
+    AudioEngine.vinylAudioOk = false; AudioEngine.vinylAudioPending = false;
+    AudioEngine.vinylAudioBlocked = false; AudioEngine.vinylAudioBad = {};
+    AudioEngine.vinylAudioVolume = 0; AudioEngine.vinylAudioMisses = 0;
+    AudioEngine.vinylNeedles = 0;
+    AudioEngine.onVinyl = null;
+    AudioEngine.init();
+  }
+  function vinylTeardown(hadAC) {
+    AudioEngine.setVinyl(false);
+    AudioEngine.stopVinylTimer(); AudioEngine.stopMusic(); AudioEngine.stopCrackle();
+    AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+    AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+    AudioEngine.vinylLeadBus = null; AudioEngine.vinylEcho = null; AudioEngine.vinylCrackle = null;
+    AudioEngine.vinylAudio = null; AudioEngine.vinylAudioSrc = '';
+    AudioEngine.vinylAudioOk = false; AudioEngine.vinylAudioPending = false;
+    AudioEngine.vinylAudioBlocked = false; AudioEngine.vinylAudioBad = {};
+    AudioEngine.vinylAudioVolume = 0;
+    AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+    AudioEngine.vinylRemaining = 0;
+    AudioEngine.enabled = true; AudioEngine.unlocked = true;
+    AudioEngine.musicOn = FakeAudio.musicOn;
+    AudioEngine.onVinyl = FakeAudio.hook;
+    window.AudioContext = hadAC;
+    delete window.Audio;
+  }
+`;
+
+
+/* ---- VINYL: the crate names its files, and the file owns the side ------- */
+test('vinyl: every sleeve names its own .mp3 and the file ducks the room', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  /* no media element in the harness: the synth *is* the record, untouched */
+  const noMedia = AudioEngine.vinylAudioCtor() === null && AudioEngine.vinylAudioLive() === false;
+  vinylRig('ok');
+  const tracks = AudioEngine.VINYL_TRACKS;
+  const srcs = tracks.map(t => t.src);
+  const names = srcs.join(',') === 'assets/about-you.mp3,assets/to-the-bone.mp3,assets/robbers.mp3';
+  const everySrc = srcs.every(s => s.indexOf('assets/') === 0 && s.slice(-4) === '.mp3' &&
+    s.length > 11 && s.indexOf('..') < 0 && s.indexOf(' ') < 0);
+  const cue = AudioEngine.setVinyl(true, { trackIndex: 0 });
+  AudioEngine.stopVinylTimer();
+  const el = AudioEngine.vinylAudio;
+  const wired = !!el && el.src === 'assets/about-you.mp3' && el.preload === 'auto' &&
+    el.crossOrigin === 'anonymous' && el.loop === false && el.plays === 1 &&
+    el.currentTime === 0 && el.paused === false;
+  const loud = !!el && el.volume === AudioEngine.VINYL_AUDIO_VOLUME &&
+    AudioEngine.VINYL_AUDIO_VOLUME >= 0.8 && AudioEngine.VINYL_AUDIO_VOLUME <= 0.9;
+  /* the room steps back to ~0.12 while the song is the foreground */
+  const duck = AudioEngine.AMBIENT_LEVEL * AudioEngine.VINYL_DUCK;
+  const ducked = Math.abs(duck - 0.12) <= 0.011 &&
+    Math.abs(AudioEngine.musBus.gain.value - duck) < 1e-6 &&
+    Math.abs(AudioEngine.vinylBus.gain.value - AudioEngine.VINYL_LEVEL) < 1e-6;
+  /* the synth keeps out of the file's way, and the needle is a whisper */
+  const live = AudioEngine.vinylAudioLive() === true;
+  const silentSynth = AudioEngine.scheduleVinyl() === false;
+  const needle = AudioEngine.vinylNeedles === 1 && AudioEngine.VINYL_NEEDLE > 0 &&
+    AudioEngine.VINYL_NEEDLE <= 0.008;
+  /* a new sleeve gets its own file, and the old one goes back in its jacket */
+  AudioEngine.setVinyl(true, { trackIndex: 1, restart: true });
+  AudioEngine.stopVinylTimer();
+  const el2 = AudioEngine.vinylAudio;
+  const swapped = el2 !== el && el2.src === 'assets/to-the-bone.mp3' && el.paused === true &&
+    el.currentTime === 0 && el2.currentTime === 0 && el2.plays === 1 &&
+    el2.volume === AudioEngine.VINYL_AUDIO_VOLUME;
+  AudioEngine.setVinyl(false);
+  const parked = AudioEngine.vinylAudio === el2 && el2.paused === true &&
+    el2.currentTime === 0 && el2.volume === 0 && AudioEngine.vinylAudioLive() === false;
+  vinylTeardown(hadAC);
+  const ok = noMedia && cue && names && everySrc && wired && loud && ducked && live &&
+    silentSynth && needle && swapped && parked;
+  if (!ok) throw new Error('noMedia=' + noMedia + ' cue=' + cue + ' names=' + names +
+    ' everySrc=' + everySrc + ' wired=' + wired + ' loud=' + loud + ' ducked=' + ducked +
+    ' live=' + live + ' silentSynth=' + silentSynth + ' needle=' + needle +
+    ' swapped=' + swapped + ' parked=' + parked + ' srcs=' + srcs.join('|'));
+  'PASS srcs=[' + srcs.join(' ') + '] volume=' + AudioEngine.VINYL_AUDIO_VOLUME +
+    ' duck=' + duck.toFixed(3) + ' needle=' + AudioEngine.VINYL_NEEDLE + ' synth=yields';
+`));
+
+
+/* ---- VINYL: the last two seconds are a fade, and 45 s lifts the needle --- */
+test('vinyl: the last two seconds fade the file out and the side stops at 45s', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  vinylRig('ok');
+  /* the ramp itself: full until the fade window, a straight line to silence */
+  const full = AudioEngine.VINYL_AUDIO_VOLUME;
+  const shape = AudioEngine.VINYL_FADE_MS === 2000 && AudioEngine.VINYL_RESTORE === 0.8 &&
+    AudioEngine.vinylAudioVolAt(9000) === full &&
+    AudioEngine.vinylAudioVolAt(2000) === full &&
+    Math.abs(AudioEngine.vinylAudioVolAt(1000) - full / 2) < 1e-9 &&
+    Math.abs(AudioEngine.vinylAudioVolAt(500) - full / 4) < 1e-9 &&
+    AudioEngine.vinylAudioVolAt(0) === 0;
+  AudioEngine.setVinyl(true, { trackIndex: 2 });
+  AudioEngine.stopVinylTimer();
+  const el = AudioEngine.vinylAudio;
+  /* the card keeps dancing while the file plays, on the song's own tempo */
+  const before = AudioEngine.vinylStep;
+  AudioEngine.tickVinyl(0.25);
+  const stepped = AudioEngine.vinylStep !== before && AudioEngine.vinylStep > 0 &&
+    AudioEngine.vinylStep < AudioEngine.VINYL_STEPS;
+  /* 41.75 s into the side: still the full, warm file */
+  for (let i = 0; i < 83; i++) AudioEngine.tickVinyl(0.5);
+  const early = AudioEngine.vinylOn === true && el.volume === full &&
+    AudioEngine.vinylRemaining > AudioEngine.VINYL_FADE_MS;
+  /* the last two seconds, tick by tick: a glide down, never a cut */
+  const vols = [];
+  let guard = 0;
+  while (AudioEngine.vinylOn && guard++ < 40) { AudioEngine.tickVinyl(0.25); vols.push(el.volume); }
+  const glide = vols.length >= 12 && vols.every((v, i) => i === 0 || v <= vols[i - 1] + 1e-9);
+  const heldFull = vols.filter(v => v === full).length === 5;
+  const tail = vols[vols.length - 1] === 0 && vols[vols.length - 2] > 0 &&
+    vols[vols.length - 2] < full * 0.2;
+  /* the needle lifts itself: file parked at 0 s, room back up over 0.8 s */
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  const stopped = AudioEngine.vinylOn === false && AudioEngine.vinylRemaining === 0 &&
+    el.paused === true && el.currentTime === 0 && el.volume === 0 &&
+    AudioEngine.vinylAudioLive() === false && AudioEngine.vinylAudioVolume === 0 &&
+    (!deck || (deck.state | 0) === 0) && !AudioEngine.vinylCrackle &&
+    Math.abs(AudioEngine.musBus.gain.value - AudioEngine.AMBIENT_LEVEL) < 1e-6 &&
+    Math.abs(AudioEngine.vinylBus.gain.value) < 1e-9;
+  /* and the clock cannot start the file again: 45 s is the whole side */
+  const stillOff = AudioEngine.tickVinyl(0.5) === false && el.paused === true;
+  vinylTeardown(hadAC);
+  const ok = shape && stepped && early && glide && heldFull && tail && stopped && stillOff;
+  if (!ok) throw new Error('shape=' + shape + ' stepped=' + stepped + ' early=' + early +
+    ' glide=' + glide + ' heldFull=' + heldFull + ' tail=' + tail + ' stopped=' + stopped +
+    ' stillOff=' + stillOff + ' vols=' + vols.join(','));
+  'PASS fade=' + AudioEngine.VINYL_FADE_MS + 'ms steps=' + vols.length +
+    ' vols=[' + vols.map(v => v.toFixed(3)).join(' ') + '] restore=' +
+    AudioEngine.VINYL_RESTORE + 's needle=up';
+`));
+
+
+/* ---- VINYL: a blocked or missing .mp3 hands the side to the synth -------- */
+test('vinyl: a blocked or missing .mp3 falls back to the synth, mute silences it', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  /* 1. autoplay refused: the rejection was handled, the synth takes the side */
+  vinylRig('reject');
+  let threw = '';
+  let dropped = false;
+  try { dropped = AudioEngine.setVinyl(true, { trackIndex: 0 }); }
+  catch (e) { threw = String(e && e.message); }
+  AudioEngine.stopVinylTimer();
+  const el = AudioEngine.vinylAudio;
+  const handled = !!el && el.handled === true && el.plays === 1;
+  const refused = !!el && AudioEngine.vinylAudioOk === false &&
+    AudioEngine.vinylAudioPending === false && AudioEngine.vinylAudioBlocked === true &&
+    AudioEngine.vinylAudioLive() === false && AudioEngine.vinylAudioMisses === 1 &&
+    el.paused === true && el.volume === 0;
+  /* not the file's fault: the sleeve is not blacklisted, only retried later */
+  const retriable = !AudioEngine.vinylAudioBad['assets/about-you.mp3'];
+  const synthPlays = AudioEngine.scheduleVinyl() === true && AudioEngine.vinylOn === true &&
+    AudioEngine.vinylTrack.id === 'about-you';
+  /* the next gesture gives the browser a chance to allow it after all: the
+     file joins the side where the clock already is */
+  FakeAudio.mode = 'ok';
+  AudioEngine.unlock();
+  AudioEngine.stopMusic(); AudioEngine.stopVinylTimer();
+  const retried = AudioEngine.vinylAudioLive() === true &&
+    AudioEngine.vinylAudioBlocked === false && AudioEngine.vinylOn === true;
+  AudioEngine.setVinyl(false);
+  /* 2. a 404: the element fires its error event, the sleeve is marked for good */
+  vinylRig('ok');
+  AudioEngine.setVinyl(true, { trackIndex: 1 });
+  AudioEngine.stopVinylTimer();
+  const el2 = AudioEngine.vinylAudio;
+  const playing2 = AudioEngine.vinylAudioLive() === true;
+  if (el2 && typeof el2.onerror === 'function') el2.onerror();
+  const marked = AudioEngine.vinylAudioBad['assets/to-the-bone.mp3'] === 'media' &&
+    AudioEngine.vinylAudioLive() === false && el2.paused === true &&
+    el2.currentTime === 0 && AudioEngine.vinylAudioMisses === 1;
+  const tookOver = AudioEngine.scheduleVinyl() === true;
+  const noRebuild = AudioEngine.vinylAudioFor(AudioEngine.vinylTrackAt(1)) === null &&
+    !!AudioEngine.vinylAudioFor(AudioEngine.vinylTrackAt(2));
+  /* 3. SND off: the file is muted and parked at once, the side is not lost */
+  AudioEngine.setVinyl(true, { trackIndex: 2, restart: true });
+  AudioEngine.stopVinylTimer();
+  const el3 = AudioEngine.vinylAudio;
+  const playing3 = el3.paused === false && AudioEngine.vinylAudioLive() === true;
+  AudioEngine.setEnabled(false);
+  const muted = el3.muted === true && el3.paused === true && el3.volume === 0 &&
+    AudioEngine.vinylAudioLive() === false && AudioEngine.master.gain.value === 0;
+  const quiet = AudioEngine.scheduleVinyl() === false && AudioEngine.vinylOn === true;
+  AudioEngine.setEnabled(true);
+  AudioEngine.stopVinylTimer();
+  const resumed = el3.muted === false && el3.paused === false &&
+    AudioEngine.vinylAudioLive() === true && AudioEngine.vinylOn === true;
+  vinylTeardown(hadAC);
+  const ok = !threw && dropped && handled && refused && retriable && synthPlays && retried &&
+    playing2 && marked && tookOver && noRebuild && playing3 && muted && quiet && resumed;
+  if (!ok) throw new Error('threw=' + threw + ' dropped=' + dropped + ' handled=' + handled +
+    ' refused=' + refused + ' retriable=' + retriable + ' synth=' + synthPlays +
+    ' retried=' + retried + ' playing2=' + playing2 + ' marked=' + marked +
+    ' tookOver=' + tookOver + ' noRebuild=' + noRebuild + ' playing3=' + playing3 +
+    ' muted=' + muted + ' quiet=' + quiet + ' resumed=' + resumed);
+  'PASS blocked=handled+synth 404=marked+synth mute=instant+resumed';
+`));
+
+
+/* ---- VINYL: the same second of the same file, host and guest ------------- */
+test('vinyl: a late joiner seeks the same .mp3 to the same second', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  vinylRig('ok');
+  /* a remote needle drop twelve seconds into the side */
+  AudioEngine.setVinyl(true, { trackIndex: 1, remote: true, restart: true, remainingMs: 33000 });
+  AudioEngine.stopVinylTimer();
+  const el = AudioEngine.vinylAudio;
+  const seeked = !!el && el.src === 'assets/to-the-bone.mp3' && el.currentTime === 12 &&
+    el.plays === 1 && el.paused === false && el.volume === AudioEngine.VINYL_AUDIO_VOLUME;
+  /* the wire carries both the sleeve and the clock */
+  const wire = Multiplayer.vinylState();
+  const wired = wire.on === true && wire.playing === true && wire.trackIndex === 1 &&
+    wire.index === 1 && wire.remainingMs === 33000 &&
+    wire.durationMs === AudioEngine.VINYL_DURATION_MS;
+  let snapVinyl = null;
+  try { snapVinyl = Multiplayer.roomSnapshot().vinyl; } catch (e) { snapVinyl = null; }
+  const inSnapshot = !!snapVinyl && snapVinyl.trackIndex === 1 && snapVinyl.remainingMs === 33000;
+  /* two seconds of side later the packet says 31 s, and the same file starts at
+     14 000 ms — the guest hears the second the host is hearing */
+  AudioEngine.tickVinyl(0.5); AudioEngine.tickVinyl(0.5);
+  AudioEngine.tickVinyl(0.5); AudioEngine.tickVinyl(0.5);
+  const later = Multiplayer.vinylState();
+  const ticked = later.remainingMs === 31000 && Math.abs(el.volume - AudioEngine.VINYL_AUDIO_VOLUME) < 1e-9;
+  /* a guest with no element yet: the packet builds it at the right offset */
+  AudioEngine.stopVinylTimer();
+  AudioEngine.vinylAudio = null; AudioEngine.vinylAudioSrc = '';
+  Multiplayer.applyVinylState({ on: true, playing: true, index: later.trackIndex,
+    trackIndex: later.trackIndex, remainingMs: later.remainingMs, durationMs: later.durationMs });
+  AudioEngine.stopVinylTimer();
+  const gEl = AudioEngine.vinylAudio;
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  const guest = !!gEl && gEl.src === 'assets/to-the-bone.mp3' && gEl.currentTime === 14 &&
+    gEl.paused === false && AudioEngine.vinylOn === true &&
+    AudioEngine.vinylTrack.id === 'to-the-bone' && AudioEngine.vinylIndex === 1 &&
+    AudioEngine.vinylRemaining === 31000 && (!deck || (deck.state | 0) === 1);
+  /* a lift travels too, and the guest's file goes quiet with it */
+  Multiplayer.applyVinylState({ on: false, playing: false, trackIndex: 1, remainingMs: 0 });
+  const lifted = AudioEngine.vinylOn === false && gEl.paused === true &&
+    gEl.currentTime === 0 && AudioEngine.vinylAudioLive() === false;
+  vinylTeardown(hadAC);
+  const ok = seeked && wired && inSnapshot && ticked && guest && lifted;
+  if (!ok) throw new Error('seeked=' + seeked + ' wired=' + wired + ' snap=' + inSnapshot +
+    ' ticked=' + ticked + ' guest=' + guest + ' lifted=' + lifted +
+    ' wire=' + JSON.stringify(wire) + ' later=' + JSON.stringify(later) +
+    ' at=' + (gEl ? gEl.currentTime : 'none'));
+  'PASS wire=trackIndex+' + wire.remainingMs + 'ms seek=' + (gEl ? 14 : '?') +
+    's file=assets/to-the-bone.mp3 guest=in-sync lift=quiet';
+`));
+
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
