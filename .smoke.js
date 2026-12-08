@@ -3002,7 +3002,7 @@ test('vinyl: the record gets its own bus, the room ducks and comes back', () => 
 `));
 
 
-/* ---- VINYL: 32 steps of every record, then the same while muted -------- */
+/* ---- VINYL: 64 steps of every record, then the same while muted -------- */
 test('vinyl: every record sounds a full loop, and muting it never throws', () => run(`
   function fParam(v) {
     return { value: v, setValueAtTime(x) { this.value = x; return this; },
@@ -3056,7 +3056,7 @@ test('vinyl: every record sounds a full loop, and muting it never throws', () =>
       AudioEngine.stopVinylTimer();
       const before = made.osc;
       const tr = AudioEngine.resolveTrack(AudioEngine.vinylTrack);
-      const spb = 60 / tr.bpm / 2;
+      const spb = 60 / tr.bpm / 4;                 /* one sixteenth */
       let steps = 0;
       for (let s = 0; s < AudioEngine.VINYL_STEPS; s++) {
         if (AudioEngine.vinylStepAt(s, 0.5 + s * spb, spb)) steps++;
@@ -3089,7 +3089,7 @@ test('vinyl: every record sounds a full loop, and muting it never throws', () =>
   AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
   AudioEngine.onVinyl = was.hook; AudioEngine.timer = was.timer;
   window.AudioContext = hadAC;
-  const ok = !threw && made.started >= AudioEngine.VINYL_TRACKS.length * 8;
+  const ok = !threw && made.started >= AudioEngine.VINYL_TRACKS.length * 32;
   if (!ok) throw new Error('threw=' + threw + ' rows=' + rows.join(',') +
     ' started=' + made.started + ' nodes=' + JSON.stringify(made));
   'PASS loops=' + rows.join(' ') + ' voices=' + made.started + ' nodes=' + made.gain +
@@ -3450,15 +3450,16 @@ test('vinyl: the surface bed is a whisper and every pop is soft and rare', () =>
   /* 2. the pops: a tick, never a burst — soft, short, and sparse */
   const popsBefore = AudioEngine.vinylPops | 0;
   const tr = AudioEngine.resolveTrack(AudioEngine.vinylTrack);
-  const spb = 60 / tr.bpm / 2;
+  const spb = 60 / tr.bpm / 4;                  /* one sixteenth */
   const bufsBefore = made.bufs.length;
   let steps = 0;
   for (let s = 0; s < AudioEngine.VINYL_STEPS; s++) {
     if (AudioEngine.vinylStepAt(s, 1 + s * spb, spb)) steps++;
   }
   const pops = (AudioEngine.vinylPops | 0) - popsBefore;
+  /* the kit now brushes the loop too, so the pops are counted, not inferred */
   const popBufs = made.bufs.slice(bufsBefore);
-  const rare = pops >= 1 && pops <= 8 && popBufs.length === pops;
+  const rare = pops >= 6 && pops <= 12;
   const popGain = AudioEngine.VINYL_POP > 0 && AudioEngine.VINYL_POP <= 0.012 &&
     made.gain.some(g => g.gain.hist.some(v => Math.abs(v - AudioEngine.VINYL_POP) < 1e-9));
   const shortPops = popBufs.every(b => (b.stopAt - b.startAt) <= 0.2);
@@ -3481,70 +3482,179 @@ test('vinyl: the surface bed is a whisper and every pop is soft and rare', () =>
     ' rare=' + rare + '/' + pops + ' pop=' + popGain + ' short=' + shortPops +
     ' oscs=' + unbuzzy + ' steps=' + steps + ' bufs=' + made.bufs.length);
   'PASS bed=' + bedPeak + ' (cap 0.02, -' + Math.round((1 - bedPeak / 0.02) * 100) + '%) pops=' +
-    pops + ' per ' + AudioEngine.VINYL_STEPS + ' steps at ' + AudioEngine.VINYL_POP + ' over ' +
-    (popBufs.length ? (popBufs[0].stopAt - popBufs[0].startAt).toFixed(3) : '0') + 's voices=' +
-    oscs.length + ' tri-sine-only=true';
+    pops + ' per ' + AudioEngine.VINYL_STEPS + ' steps at ' + AudioEngine.VINYL_POP +
+    ' kit+pop=' + popBufs.length + ' buf voices=' + oscs.length + ' tri-sine-only=true';
 `));
 
 
-/* ---- VINYL: the hooks — the real melody, four bars, over a quiet pad --- */
-test('vinyl: every sleeve carries its own four-bar hook above a quiet pad', () => run(`
-  /* note for note, what each record is supposed to open with */
+/* ---- VINYL: the hooks — 64 sixteenths of the real line, per instrument - */
+test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => run(`
+  /* the golden line, one string per bar: a name is an onset, '.' is a rest
+     and NAME~n holds that note for n sixteenths — the way it is sung */
   const spec = {
-    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, last: 'D5',
+    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 22,
       chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'A6'],
-      open: [['F#5', 2], ['E5', 1], ['D5', 2], ['A4', 1], ['B4', 1], ['D5', 1]] },
-    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, last: 'F4',
+      bars: ['F#5 . F#5 . E5 . D5 . . . A4 . B4 . D5~2 .',
+             'E5 . . . F#5 . E5 . D5 . . . B4~3 . . .',
+             'A4 . A4 . B4 . D5 . . . E5 . F#5 . E5~2 .',
+             'D5~6 . . . . . . . . . B4 . A4~4 . . .'] },
+    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 21,
       chords: ['Fmaj7', 'C/E', 'Dm7', 'Bbmaj7'],
-      open: [['A4', 1], ['G4', 1], ['F4', 1], ['G4', 1], ['A4', 2], ['C5', 2]] },
-    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, last: 'E4',
+      bars: ['. . A4 . G4 . F4 . G4 . A4 . C5~4 . . .',
+             '. . A4 . G4 . F4 . D4 . F4 . G4~4 . . .',
+             '. . F4 . G4 . A4 . C5 . D5 . C5 . A4~2 .',
+             'G4 . . . F4~8 . . . . . . . . . . .'] },
+    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 29,
       chords: ['E', 'B', 'C#m7', 'A'],
-      open: [['G#4', 1], ['B4', 1], ['E5', 2], ['D#5', 1], ['B4', 1], ['G#4', 2]] }
+      bars: ['B4 . G#4 . E5 . B4 . D#5 . B4 . G#4 . B4~2 .',
+             'B4 . F#4 . D#5 . B4 . C#5 . B4 . F#4 . B4~2 .',
+             'G#4 . E4 . C#5 . G#4 . B4 . G#4 . E4 . G#4~2 .',
+             'E5 . . . D#5 . B4 . C#5 . . . B4~4 . . .'] }
   };
+  const words = str => str.trim().split(/\\s+/);
+  const canon = tok => Array.isArray(tok) ? tok[0] + '~' + tok[1]
+    : ((typeof tok === 'string') ? tok : '.');
+  const bar = AudioEngine.VINYL_BAR_STEPS;
+  const grid = bar === 16 && AudioEngine.VINYL_STEPS === 4 * bar;
   const bad = [], rows = [];
   for (const tr of AudioEngine.VINYL_TRACKS) {
-    const sheet = AudioEngine.resolveTrack(tr);
     const want = spec[tr.id];
     if (!want) { bad.push(tr.id + ':unknown'); continue; }
+    const sheet = AudioEngine.resolveTrack(tr);
     const hz = n => AudioEngine.noteHz(n);
-    /* a) the sheet: four named chords, each with real tones and a real root */
-    const chorded = sheet.chords.length === 4 &&
-      want.chords.every((n, i) => sheet.chords[i].name === n) &&
+    /* a) the grid: four bars of sixteen tokens, nothing short, nothing over */
+    const sizes = [0, 1, 2, 3].map(i => tr.lead.slice(i * bar, (i + 1) * bar).length);
+    const held = grid && tr.lead.length === AudioEngine.VINYL_STEPS &&
+      sizes.every(n => n === bar);
+    /* b) the golden line, token for token: onsets, holds and rests alike */
+    const golden = [];
+    const gold = [];
+    let at = 0;
+    for (const b of want.bars) {
+      for (const t of words(b)) {
+        golden.push(t);
+        if (t !== '.') {
+          const cut = t.indexOf('~');
+          gold.push({ step: at, name: cut > 0 ? t.slice(0, cut) : t,
+            gate: cut > 0 ? parseInt(t.slice(cut + 1), 10) : 1 });
+        }
+        at++;
+      }
+    }
+    const line = tr.lead.map(canon);
+    const exact = golden.length === line.length && golden.every((t, i) => t === line[i]);
+    /* c) and what the engine plays from it: one row per onset, in its bar */
+    const notes = sheet.lead;
+    const placed = notes.length === want.notes &&
+      notes.every((r, i) => r[0] === gold[i].step && r[2] === gold[i].gate &&
+        Math.abs(r[1] - hz(gold[i].name)) < 1e-6) &&
+      notes.every(r => r[0] + r[2] <= (Math.floor(r[0] / bar) + 1) * bar) &&
+      new Set(notes.map(r => r[0])).size === notes.length;
+    /* d) every bar of the phrase is sung, none of them left empty */
+    const perBar = [0, 1, 2, 3].map(i => gold.filter(g => Math.floor(g.step / bar) === i).length);
+    const phrased = perBar.every(n => n >= 2);
+    /* e) the sleeve's own instrument, and it is a real preset in the engine */
+    const fn = 'vinylLead' + want.voice.charAt(0).toUpperCase() + want.voice.slice(1);
+    const voice = tr.voice === want.voice && sheet.voice === want.voice &&
+      AudioEngine.VINYL_VOICES.indexOf(tr.voice) >= 0 && typeof AudioEngine[fn] === 'function';
+    /* f) the groove fields are all sane, and the hook sits over the pad */
+    const groove = tr.pulse >= 2 && tr.pulse <= 4 && tr.pulseGain > 0 && tr.pulseGain < 0.6 &&
+      tr.strum > 0 && tr.strum <= 0.03 && tr.kick > 0 && tr.kick <= 0.14 &&
+      tr.hat >= 0 && tr.hat <= 0.04 && (tr.snare || 0) <= 0.04 && tr.gate === 1 &&
+      tr.pad >= 0.06 && tr.pad <= 0.1 && tr.leadPeak >= 0.2 && tr.leadPeak <= 0.32 &&
+      tr.leadPeak / tr.pad >= 3 && tr.leadPeak > tr.kick && tr.leadPeak > tr.hat;
+    const meta = tr.artist === want.artist && tr.key === want.key && tr.bpm === want.bpm &&
+      sheet.chords.length === 4 && want.chords.every((n, i) => sheet.chords[i].name === n) &&
       sheet.chords.every(c => c.root > 0 && c.tones.length >= 3) &&
       sheet.bass.length === sheet.chords.length && sheet.bass.every(f => f > 0);
-    /* b) the arrangement is tuned to the record it claims to be */
-    const meta = tr.artist === want.artist && tr.key === want.key && tr.bpm === want.bpm;
-    /* c) the hook: >= 12 timed notes, all four bars, nothing spilling over */
-    const notes = sheet.lead.filter(r => r[1] > 0 && r[2] > 0);
-    const bars = new Set(notes.map(r => Math.floor(r[0] / 8)));
-    const hook = notes.length >= 12 && bars.size === 4 &&
-      sheet.lead.every(r => r[0] >= 0 && r[0] < AudioEngine.VINYL_STEPS) &&
-      sheet.lead.every(r => Math.floor((r[0] + r[2] - 1) / 8) === Math.floor(r[0] / 8)) &&
-      Math.abs(notes[notes.length - 1][1] - hz(want.last)) < 1e-6;
-    /* d) bar one is the recognisable line, note for note and beat for beat */
-    const open = sheet.lead.length >= want.open.length &&
-      sheet.lead.slice(0, want.open.length).every((r, i) =>
-        Math.abs(r[1] - hz(want.open[i][0])) < 1e-6 && r[2] === want.open[i][1]);
-    /* e) two layers: the hook >= 3x the pad, and it is the loudest voice */
-    const layers = tr.pad >= 0.06 && tr.pad <= 0.1 &&
-      tr.leadPeak >= 0.2 && tr.leadPeak <= 0.32 && tr.leadPeak / tr.pad >= 3 &&
-      tr.leadPeak > tr.bassPeak && tr.leadPeak > tr.kick &&
-      !tr.arp && !(tr.hat > 0) && !(tr.snare > 0) && !(tr.pulse > 0);
-    const ok = chorded && meta && hook && open && layers;
-    if (!ok) bad.push(tr.id + ':' + chorded + meta + hook + open + layers);
-    rows.push(tr.id + ':' + notes.length + 'n/' + bars.size + 'bars/' +
-      tr.leadPeak + '>' + tr.pad);
+    const ok = held && exact && placed && phrased && voice && groove && meta;
+    if (!ok) bad.push(tr.id + ':' + held + exact + placed + phrased + voice + groove + meta);
+    rows.push(tr.id + ':' + notes.length + 'n/' + perBar.join('-') + '/' + want.voice +
+      ' ' + tr.leadPeak + '>' + tr.pad);
   }
-  /* and the engine plays those numbers, not some default of its own */
+  /* three sleeves, three different instruments, one engine setting each */
+  const voices = new Set(AudioEngine.VINYL_TRACKS.map(t => t.voice));
   const mix = { pad: AudioEngine.VINYL_PAD_GAIN, lead: AudioEngine.VINYL_LEAD_GAIN };
-  const staged = mix.pad >= 0.06 && mix.pad <= 0.1 && mix.lead >= 0.2 && mix.lead <= 0.32 &&
-    mix.lead / mix.pad >= 3;
+  const staged = voices.size === 3 && mix.pad >= 0.06 && mix.pad <= 0.1 &&
+    mix.lead >= 0.2 && mix.lead <= 0.32 && mix.lead / mix.pad >= 3;
   const n = AudioEngine.VINYL_TRACKS.length;
-  const ok = bad.length === 0 && n === 3 && staged;
-  if (!ok) throw new Error('bad=' + bad.join(',') + ' crate=' + n + ' staged=' + staged +
-    ' mix=' + JSON.stringify(mix));
+  const ok = bad.length === 0 && n === 3 && staged && grid;
+  if (!ok) throw new Error('bad=' + bad.join(',') + ' crate=' + n + ' grid=' + grid +
+    ' staged=' + staged + ' mix=' + JSON.stringify(mix));
   'PASS ' + rows.join(' ') + ' pad=' + mix.pad + ' lead=' + mix.lead +
-    ' ratio=' + (mix.lead / mix.pad).toFixed(2) + 'x hooks=ok';
+    ' ratio=' + (mix.lead / mix.pad).toFixed(2) + 'x voices=' + [...voices].join('/');
+`));
+
+
+/* ---- VINYL: the grid — sixteenths, a kick on every beat, a strummed pad - */
+test('vinyl: sixteen steps a bar, a kick on every beat and a strummed pad', () => run(`
+  const bar = AudioEngine.VINYL_BAR_STEPS, steps = AudioEngine.VINYL_STEPS;
+  const grid = bar === 16 && steps === 64 && steps === 4 * bar;
+  /* the clock: one step is a sixteenth, so one loop is exactly four bars */
+  const tempo = AudioEngine.VINYL_TRACKS.every(tr =>
+    Math.abs(steps * (60 / tr.bpm / 4) - 960 / tr.bpm) < 1e-9);
+  const bad = [], rows = [];
+  for (const tr of AudioEngine.VINYL_TRACKS) {
+    const c = { kick: 0, hat: 0, snare: 0, pad: 0, lead: 0, bass: 0 };
+    const at = { kick: [], hat: [], snare: [] };
+    let padOk = true, strumOk = true, voiceOk = true;
+    for (let s = 0; s < steps; s++) {
+      const p = AudioEngine.vinylPlan(tr, s);
+      if (!p) { bad.push(tr.id + ':no-plan@' + s); break; }
+      if (p.step !== s || p.bar !== Math.floor(s / bar) || p.inBar !== s % bar) padOk = false;
+      if (p.voice !== tr.voice || p.leadGain !== tr.leadPeak) voiceOk = false;
+      if (p.kick) { c.kick++; at.kick.push(p.inBar); }
+      if (p.hat) { c.hat++; at.hat.push(p.inBar); }
+      if (p.snare) { c.snare++; at.snare.push(p.inBar); }
+      if (p.pad.length) {
+        c.pad++;
+        if (p.inBar === 0) {
+          /* the top of the bar: the whole chord, held for the whole bar */
+          if (p.padGain !== tr.pad || p.padSteps !== bar) padOk = false;
+        } else if (!(p.padGain > 0.01 && p.padGain < tr.pad && p.padSteps >= 1 &&
+                     p.padSteps < bar && p.hit === true)) padOk = false;
+        if (!(p.strum > 0 && p.strum <= 0.03)) strumOk = false;
+      }
+      c.lead += p.lead.length;
+      if (p.bass > 0) c.bass++;
+    }
+    /* the kit: a muted thump on all four beats, hat on the off-beats, and a
+       brush on beats 2 and 4 only where the sleeve asks for one */
+    const uniq = a => [...new Set(a)].sort((x, y) => x - y).join(',');
+    const kit = uniq(at.kick) === '0,4,8,12' && c.kick === 16 &&
+      uniq(at.hat) === '2,6,10,14' && c.hat === 16 &&
+      (tr.snare > 0 ? (uniq(at.snare) === '4,12' && c.snare === 8) : c.snare === 0);
+    /* the pad: one bar-top chord plus a restate every 'pulse' steps */
+    const pads = c.pad === 4 * (bar / tr.pulse);
+    /* the bass: the written root on the one and the three of every bar */
+    const bass = c.bass === 8;
+    /* every sheet note sounds exactly once, on its own step */
+    const sheet = AudioEngine.resolveTrack(tr);
+    const lead = c.lead === sheet.lead.length &&
+      sheet.lead.every(r => {
+        const p = AudioEngine.vinylPlan(tr, r[0]);
+        return p.lead.length >= 1 && p.lead[0][0] === r[1];
+      });
+    /* the plan is pure and wraps with the loop */
+    const pure = JSON.stringify(AudioEngine.vinylPlan(tr, 5)) ===
+      JSON.stringify(AudioEngine.vinylPlan(tr, 5));
+    const wraps = AudioEngine.vinylPlan(tr, steps).step === 0 &&
+      AudioEngine.vinylPlan(tr, steps + 3).step === 3;
+    const ok = kit && pads && bass && lead && padOk && strumOk && voiceOk && pure && wraps;
+    if (!ok) bad.push(tr.id + ':kit' + kit + ' pads' + pads + ' bass' + bass + ' lead' + lead +
+      ' pad' + padOk + ' strum' + strumOk + ' voice' + voiceOk + ' pure' + pure + ' wrap' + wraps);
+    rows.push(tr.id + ':kick' + c.kick + '/hat' + c.hat + '/snare' + c.snare +
+      '/pad' + c.pad + '/lead' + c.lead + '/p' + tr.pulse);
+  }
+  /* no sheet, no plan, and no throw from a null track either */
+  const empty = AudioEngine.vinylPlan(null, 0) === null;
+  const unknown = AudioEngine.vinylPlan({ id: 'x', chords: [] }, 0) === null;
+  const ok = bad.length === 0 && grid && tempo && empty && unknown;
+  if (!ok) throw new Error('bad=' + bad.join(' | ') + ' grid=' + grid + ' tempo=' + tempo +
+    ' empty=' + empty + ' unknown=' + unknown);
+  'PASS ' + rows.join(' ') + ' grid=' + bar + 'x4=' + steps +
+    ' loop=' + (960 / AudioEngine.VINYL_TRACKS[0].bpm) + 's at ' +
+    AudioEngine.VINYL_TRACKS[0].bpm + 'bpm';
 `));
 
 
