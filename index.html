@@ -2008,6 +2008,16 @@ function drawEmote(buf, cx, cy, kind) {
     buf.px(cx - 2, cy - 9, U32.terra);
     buf.rect(cx + 2, cy - 14, 2, 6, ink);
     buf.rect(cx + 2, cy - 7, 2, 2, ink);
+  } else if (kind === '#!') {
+    /* the hiss: a sharp "#!" in a speech bubble — louder than the vein cross */
+    buf.rect(cx - 6, cy - 17, 12, 15, warm);
+    buf.poly([[cx - 3, cy - 2], [cx + 1, cy - 2], [cx, cy + 1], [cx - 2, cy + 1]], warm);
+    buf.vline(cx - 4, cy - 14, cy - 8, U32.terra);
+    buf.vline(cx - 2, cy - 15, cy - 7, U32.terra);
+    buf.hline(cx - 5, cx - 1, cy - 12, U32.terra);
+    buf.hline(cx - 5, cx - 1, cy - 10, U32.terra);
+    buf.rect(cx + 1, cy - 15, 2, 6, ink);
+    buf.px(cx + 1, cy - 8, ink);
   } else if (kind === 'anger') {
     buf.rect(cx - 5, cy - 16, 10, 14, warm);
     buf.px(cx + 4, cy - 16, 0); buf.px(cx - 5, cy - 16, 0);
@@ -2318,6 +2328,24 @@ const AudioEngine = {
     { root: 98.0, tones: [246.94, 293.66, 349.23, 415.3] }    /* G B F G#  */
   ],
   scale: [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
+  /* ---- mood machine ---------------------------------------------------
+     One low-pass filter sits between the music bus and the master, so a
+     scene change is two ramps over MOOD_RAMP instead of a hard cut: the
+     chords, the drums and the noise all muffle together and the tempo
+     glides instead of jumping. Nothing here needs a network or an asset —
+     it is the same four-bar loop, re-voiced.                            */
+  MOOD_RAMP: 1.5,                  /* seconds every mode ramp takes        */
+  MUSIC: {
+    /* chill — warm major-7th lo-fi, the default room */
+    chill: { bpm: 72, cutoff: 3400, q: 0.7, wobble: 0, prog: 'warm', pulse: 0, bell: 0.2, hat: 0.045, kick: 0.42, snare: 0.09 },
+    /* night — muffled (~650 Hz), slower, sparse bells */
+    night: { bpm: 58, cutoff: 650, q: 1.1, wobble: 0, prog: 'warm', pulse: 0, bell: 0.4, hat: 0.018, kick: 0.3, snare: 0.03 },
+    /* tense — minor-7th / Dorian with a tape wobble */
+    tense: { bpm: 66, cutoff: 1900, q: 3.2, wobble: 0.006, prog: 'dorian', pulse: 0.1, bell: 0.16, hat: 0.03, kick: 0.34, snare: 0.06 },
+    /* angry — minor/diminished, tight resonance, a rhythmic pulse */
+    angry: { bpm: 92, cutoff: 2600, q: 7.5, wobble: 0.012, prog: 'dim', pulse: 0.55, bell: 0.05, hat: 0.05, kick: 0.5, snare: 0.12 }
+  },
+  musicMode: 'chill', moodAt: 0, moodFrom: 72, bpmTo: 72, musFilter: null,
   init() {
     if (this.ctx) return this.ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -2332,7 +2360,15 @@ const AudioEngine = {
     this.sfxBus.connect(this.master);
     this.musBus = ctx.createGain();
     this.musBus.gain.value = 0.0;
-    this.musBus.connect(this.master);
+    /* every note of the loop is routed through this one filter, so a mood
+       change is a single pair of ramps (see setMood) */
+    this.musFilter = ctx.createBiquadFilter();
+    this.musFilter.type = 'lowpass';
+    const cfg = this.moodConf();
+    this.musFilter.frequency.value = cfg.cutoff;
+    this.musFilter.Q.value = cfg.q;
+    this.musBus.connect(this.musFilter);
+    this.musFilter.connect(this.master);
     /* shared noise buffer for hats / crackle / water */
     const len = Math.floor(ctx.sampleRate * 1.2);
     const nbuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -2357,6 +2393,64 @@ const AudioEngine = {
     if (on && this.unlocked) this.startMusic();
     else this.stopMusic();
   },
+  /* ---- mood ----------------------------------------------------------
+     moodConf()  -> the active MUSIC row
+     chords()    -> the progression that row asks for
+     bpmAt()     -> the tempo, glided from the old mode to the new one
+     setMood()   -> ramp cutoff + resonance over MOOD_RAMP and swap the
+                    progression; safe to call every frame and safe in a
+                    headless harness (no context simply stores the mode).
+     -------------------------------------------------------------------- */
+  moodConf() { return this.MUSIC[this.musicMode] || this.MUSIC.chill; },
+  chords() {
+    const all = this.CHORDS || {};
+    return all[this.moodConf().prog] || all.warm || this.prog;
+  },
+  bpmAt(now) {
+    const cfg = this.moodConf();
+    if (now === undefined) now = this.ctx ? this.ctx.currentTime : 0;
+    const k = clamp((now - (this.moodAt || 0)) / (this.MOOD_RAMP || 1.5), 0, 1);
+    const from = (this.moodFrom === undefined || this.moodFrom === null) ? cfg.bpm : this.moodFrom;
+    const to = (this.bpmTo === undefined || this.bpmTo === null) ? cfg.bpm : this.bpmTo;
+    this.bpm = from + (to - from) * k;
+    return this.bpm;
+  },
+  /* one AudioParam, one 1.5s linear glide — the whole point of the filter */
+  rampParam(param, value, secs) {
+    const ctx = this.ctx;
+    if (!param || !ctx) return false;
+    const t = ctx.currentTime;
+    const dur = (secs === undefined ? this.MOOD_RAMP : secs) || 0.01;
+    try {
+      param.cancelScheduledValues(t);
+      const now = (typeof param.value === 'number' && isFinite(param.value)) ? param.value : value;
+      param.setValueAtTime(now, t);
+      param.linearRampToValueAtTime(value, t + dur);
+      return true;
+    } catch (e) {
+      try { param.value = value; return true; } catch (e2) { return false; }
+    }
+  },
+  setMood(mode, opts) {
+    opts = opts || {};
+    const next = this.MUSIC[mode] ? mode : 'chill';
+    const cfg = this.MUSIC[next];
+    const ctx = this.ctx;
+    const now = ctx ? ctx.currentTime : 0;
+    const changed = next !== this.musicMode;
+    /* freeze the tempo where the previous glide left it, then re-aim it */
+    this.moodFrom = this.bpmAt(now);
+    this.musicMode = next;
+    this.moodAt = now;
+    this.bpmTo = cfg.bpm;
+    this.bpm = this.moodFrom;
+    if (ctx && this.musFilter) {
+      this.rampParam(this.musFilter.frequency, cfg.cutoff);
+      this.rampParam(this.musFilter.Q, cfg.q);
+    }
+    return changed ? next : '';
+  },
+  moodName() { return this.musicMode; },
   /* ---- primitives ---------------------------------------------------- */
   env(node, t0, a, d, peak) {
     const g = node.gain;
@@ -2463,6 +2557,134 @@ const AudioEngine = {
         this.tone(660, 0.08, 'sine', 0.08, t);
     }
   },
+  /* ---- NPC voice + foley ---------------------------------------------
+     Zero-asset synthesis, all of it gated by the same `enabled` flag the
+     SND toggle flips, so muting the HUD silences the whole band.        */
+  /* a short pitched blip — a poke, not a word */
+  playPoke(pitch) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = pitch || 1;
+    this.tone(540 * p, 0.055, 'triangle', 0.075, t, 760 * p);
+    this.tone(820 * p, 0.04, 'square', 0.028, t + 0.05, 690 * p);
+  },
+  /* a low downward glide — the "I am losing patience" noise */
+  playGrumble(pitch) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = pitch || 1;
+    this.tone(150 * p, 0.3, 'sawtooth', 0.065, t, 74 * p);
+    this.tone(112 * p, 0.34, 'triangle', 0.05, t + 0.04, 62 * p);
+    this.noise(0.26, 0.045, t, 180, 1100);
+  },
+  /* a filtered noise burst — sharp, airy, unmistakably a hiss */
+  playHiss(pitch) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = pitch || 1;
+    this.noise(0.42, 0.12, t, 3000 * p, 9000);
+    this.noise(0.3, 0.07, t + 0.04, 1800 * p, 4200);
+    this.tone(2400 * p, 0.18, 'sawtooth', 0.02, t, 1500 * p);
+  },
+  /* a sharp vibrato pitch spike — the scream behind the hiss */
+  playScream(pitch) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const p = pitch || 1;
+    const t = ctx.currentTime + 0.001;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(520 * p, t);
+    o.frequency.exponentialRampToValueAtTime(1180 * p, t + 0.12);
+    o.frequency.exponentialRampToValueAtTime(690 * p, t + 0.42);
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(17, t);
+    lfoGain.gain.setValueAtTime(40, t);
+    lfo.connect(lfoGain);
+    lfoGain.connect(o.frequency);
+    this.env(g, t, 0.012, 0.42, 0.12);
+    o.connect(g); g.connect(this.sfxBus);
+    o.start(t); o.stop(t + 0.5);
+    lfo.start(t); lfo.stop(t + 0.52);
+    this.noise(0.3, 0.05, t, 2400, 8000);
+  },
+  /* ---- material foley: what a thing is made of decides how it lands --- */
+  MATERIALS: {
+    ceramic: ['mug', 'plate', 'foodBowl', 'pot', 'kettle', 'dripper', 'vase', 'plantSmall', 'wateringCan'],
+    soft: ['sofa', 'armchair', 'bed', 'cushion', 'rugWoven', 'rugRound'],
+    metal: ['laptop', 'phone', 'recordPlayer'],
+    wood: ['desk', 'coffeeTable', 'coffeeStation', 'credenza', 'diningTable', 'sideTable', 'nightstand',
+      'chair', 'stool', 'bookshelf', 'plantSnake', 'plantPothos', 'plantFern', 'plantMonstera']
+  },
+  materialFor(type) {
+    const t = String(type || '');
+    for (const m of ['ceramic', 'metal', 'soft', 'wood']) {
+      if ((this.MATERIALS[m] || []).indexOf(t) >= 0) return m;
+    }
+    const cat = (typeof FURN !== 'undefined' && FURN[t] && FURN[t].cat) ? FURN[t].cat : '';
+    if (cat === 'seating' || cat === 'comfort' || cat === 'rugs') return 'soft';
+    if (cat === 'props' || cat === 'kitchen') return 'ceramic';
+    return 'wood';
+  },
+  playPlace(material) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const m = this.MATERIALS[material] ? material : (material || 'wood');
+    if (m === 'ceramic') {
+      this.tone(1180, 0.06, 'triangle', 0.1, t, 980);
+      this.tone(1760, 0.09, 'sine', 0.06, t + 0.012, 1420);
+      this.noise(0.05, 0.035, t, 2600, 9000);
+    } else if (m === 'soft') {
+      this.tone(104, 0.2, 'sine', 0.14, t, 56);
+      this.noise(0.13, 0.05, t, 120, 900);
+    } else if (m === 'metal') {
+      this.tone(1420, 0.05, 'square', 0.045, t, 1120);
+      this.noise(0.05, 0.03, t, 2200, 7000);
+    } else {
+      this.tone(300, 0.08, 'square', 0.085, t, 176);
+      this.noise(0.045, 0.04, t, 1300, 5200);
+    }
+  },
+  /* a soft quiet footstep pulse for anyone walking the room — note the
+     name: `playStep` belongs to the music sequencer below, this is foley */
+  playFoot(soft) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const k = soft ? 0.6 : 1;
+    this.noise(0.05, 0.024 * k, t, 1100, 5200);
+    this.tone(92 + rand(14), 0.06, 'sine', 0.03 * k, t, 62);
+  },
+  /* a friendly two-tone chime for waves and high fives */
+  playWave() {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(784, 0.16, 'triangle', 0.07, t, 880);
+    this.tone(1174, 0.24, 'triangle', 0.055, t + 0.1, 1046);
+  },
+  /* the little bubble / UI pop */
+  playPop() {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    this.tone(700, 0.045, 'sine', 0.06, t, 1120);
+  },
   /* ---- lo-fi loop ---------------------------------------------------- */
   startMusic() {
     const ctx = this.init();
@@ -2478,7 +2700,7 @@ const AudioEngine = {
     if (this.ctx && this.musBus) this.musBus.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.35);
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
   },
-  sixteenth() { return 60 / this.bpm / 4; },
+  sixteenth() { return 60 / this.bpmAt() / 4; },
   schedule() {
     const ctx = this.ctx;
     if (!ctx || !this.enabled || !this.musicOn) return;
@@ -2492,29 +2714,36 @@ const AudioEngine = {
     }
   },
   playStep(s, t, spb) {
-    const bar = Math.floor(s / 8) % this.prog.length;
-    const chord = this.prog[bar];
+    const cfg = this.moodConf();
+    const prog = this.chords();
+    const bar = Math.floor(s / 8) % prog.length;
+    const chord = prog[bar];
     const inBar = s % 8;
+    /* tape wobble: a few cents of drift per chord, wider when tense/angry */
+    const wob = cfg.wobble ? (Math.random() * 2 - 1) * cfg.wobble * 1400 : 0;
+    this.lastWobble = wob;
     /* kick */
-    if (inBar === 0 || inBar === 3) this.tone(56, 0.25, 'sine', 0.42, t, 42, this.musBus);
+    if (inBar === 0 || inBar === 3) this.tone(56, 0.25, 'sine', cfg.kick, t, 42, this.musBus);
+    /* rhythmic pulse: only the angry row drives it, and it lands on beats */
+    if (cfg.pulse > 0 && inBar % 2 === 0) this.noise(0.035, cfg.pulse * 0.1, t, 2200, 0, this.musBus);
     /* brushed snare */
-    if (inBar === 4) this.noise(0.13, 0.09, t, 1500, 0, this.musBus);
+    if (inBar === 4) this.noise(0.13, cfg.snare, t, 1500, 0, this.musBus);
     /* hats */
-    if (s % 2 === 1) this.noise(0.04, 0.045, t, 7000, 0, this.musBus);
+    if (s % 2 === 1) this.noise(0.04, cfg.hat, t, 7000, 0, this.musBus);
     /* warm chord stabs */
     if (inBar === 0 || inBar === 4) {
-      for (const f of chord.tones) this.pad(f, spb * 3.2, t, 0.045);
+      for (const f of chord.tones) this.pad(f, spb * 3.2, t, 0.045, wob);
     }
     /* bass */
     if (inBar === 0) this.tone(chord.root, 0.55, 'triangle', 0.15, t, null, this.musBus);
     if (inBar === 6 && Math.random() < 0.6) this.tone(chord.root * 1.5, 0.3, 'triangle', 0.07, t, null, this.musBus);
-    /* sparse melody */
-    if (inBar !== 0 && Math.random() < 0.2) {
+    /* bells: sparse + high at night, a light pluck-line the rest of the time */
+    if (inBar !== 0 && Math.random() < cfg.bell) {
       const f = this.scale[randInt(this.scale.length)];
-      this.pluck(f, 0.8, t);
+      this.pluck(f, cfg.bell > 0.3 ? 1.3 : 0.8, t, wob);
     }
   },
-  pad(freq, dur, t, peak) {
+  pad(freq, dur, t, peak, wobble) {
     const ctx = this.ctx;
     if (!ctx) return;
     const g = ctx.createGain();
@@ -2531,12 +2760,20 @@ const AudioEngine = {
       o.type = 'triangle';
       o.frequency.value = freq;
       o.detune.value = det;
+      /* the tape-drift: bend the detune across the chord's life */
+      if (wobble) {
+        try {
+          o.detune.setValueAtTime(det + wobble, t);
+          o.detune.linearRampToValueAtTime(det - wobble, t + dur * 0.6);
+          o.detune.linearRampToValueAtTime(det + wobble * 0.4, t + dur);
+        } catch (e) { /* ignore */ }
+      }
       o.connect(lp);
       o.start(t); o.stop(t + dur + 0.1);
     }
     lp.connect(g); g.connect(this.musBus);
   },
-  pluck(freq, dur, t) {
+  pluck(freq, dur, t, wobble) {
     const ctx = this.ctx;
     if (!ctx) return;
     const o = ctx.createOscillator();
@@ -2544,6 +2781,7 @@ const AudioEngine = {
     const lp = ctx.createBiquadFilter();
     o.type = 'triangle';
     o.frequency.value = freq;
+    if (wobble) { try { o.detune.setValueAtTime(wobble * 0.5, t); } catch (e) { /* ignore */ } }
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(3200, t);
     lp.frequency.exponentialRampToValueAtTime(700, t + dur * 0.8);
@@ -2553,6 +2791,114 @@ const AudioEngine = {
     o.connect(lp); lp.connect(g); g.connect(this.musBus);
     o.start(t); o.stop(t + dur + 0.1);
   }
+};
+/* Three progressions, one per mood family. Keys are the `prog` field of
+   MUSIC above. Frequencies in Hz, roots low enough to sit under the pads. */
+AudioEngine.CHORDS = {
+  /* warm major-7th lo-fi (chill + night) */
+  warm: AudioEngine.prog,
+  /* Dorian minor-7th vamp (tense): i7 – IV7 – i7 – iv7 */
+  dorian: [
+    { root: 73.42, tones: [293.66, 349.23, 440.0, 523.25] },   /* Dm7  */
+    { root: 98.0, tones: [392.0, 493.88, 587.33, 698.46] },    /* G7   */
+    { root: 73.42, tones: [293.66, 349.23, 440.0, 523.25] },   /* Dm7  */
+    { root: 98.0, tones: [392.0, 466.16, 587.33, 698.46] }     /* Gm7  */
+  ],
+  /* diminished / minor cluster (angry): half-dim, minor, dim, half-dim */
+  dim: [
+    { root: 123.47, tones: [246.94, 293.66, 349.23, 415.3] },  /* Bm7b5 */
+    { root: 82.41, tones: [329.63, 392.0, 493.88, 587.33] },   /* Em7   */
+    { root: 65.41, tones: [261.63, 311.13, 369.99, 466.16] },  /* Cdim7 */
+    { root: 123.47, tones: [246.94, 293.66, 349.23, 415.3] }   /* Bm7b5 */
+  ]
+};
+/* =====================================================================
+   7b. MUSIC DIRECTOR — the soundtrack follows the room
+   The sequencer in AudioEngine only knows *how* to sound a mood; this
+   module decides *which* mood the flat is in and hands it over. Inputs
+   are the ones the simulation already tracks: her irritation, the
+   escalation stage, the strongest multiplayer grudge and the clock.
+   Two rules keep it musical: a candidate mood must hold for HOLD seconds
+   before it is applied (no flicker between tense and chill), and poke
+   tension decays on its own, so a hiss fades back to lo-fi on its own.
+   ===================================================================== */
+const MusicDirector = {
+  HOLD: 2.4,                 /* s a new mood must persist before the swap  */
+  MIN_HOLD: 6,               /* s a mood stays put after it was applied    */
+  RELEASE: 0.16,             /* tension bled off per simulated second      */
+  tension: 0,                /* poke pressure, 0..1                        */
+  mood: '', candidate: '', candidateAt: -999, lastSwap: -999,
+  swaps: 0, history: [], quiet: false,
+
+  /* 0..1: how wound up the flat is right now */
+  tensionNow() {
+    const rel = (typeof MemorySystem !== 'undefined' && MemorySystem.relationship) ? MemorySystem.relationship : null;
+    const irr = rel ? clamp(rel.irritation || 0, 0, 1) : 0;
+    const stage = (typeof MemorySystem !== 'undefined') ? (MemorySystem.stage | 0) : 1;
+    let grudge = 0;
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.topGrudge) {
+      const top = Multiplayer.topGrudge(0);
+      grudge = top ? clamp(top.score / 2.2, 0, 1) : 0;
+    }
+    const base = Math.max(irr, (stage - 1) * 0.4, grudge * 0.85) + (this.tension || 0);
+    return clamp(base, 0, 1);
+  },
+  /* a poke (or a hiss) adds pressure; an apology subtracts it */
+  poke(amount) {
+    if (!amount) return this.tension;
+    this.tension = clamp((this.tension || 0) + amount, 0, 1);
+    return this.tension;
+  },
+  decay(dt) {
+    if (!(this.tension > 0)) return 0;
+    this.tension = Math.max(0, this.tension - this.RELEASE * (dt > 0 ? dt : 0));
+    return this.tension;
+  },
+  isNight(h) {
+    const hour = (typeof h === 'number') ? h : SimulationClock.hour();
+    return hour >= 23 || hour < 5;
+  },
+  /* -> 'chill' | 'night' | 'tense' | 'angry' (never mutates anything) */
+  pick(tension, hour) {
+    const t = (typeof tension === 'number') ? tension : this.tensionNow();
+    if (t >= 0.8) return 'angry';
+    if (t >= 0.45) return 'tense';
+    if (this.isNight(hour)) return 'night';
+    return 'chill';
+  },
+  /* one call per simulation step; returns the mode the engine is in */
+  update(dt, now) {
+    const t = (now === undefined) ? SimulationClock.elapsed : now;
+    this.decay(dt);
+    const want = this.pick();
+    if (want === this.mood) { this.candidate = ''; return this.mood; }
+    if (want !== this.candidate) { this.candidate = want; this.candidateAt = t; return this.mood; }
+    if (t - this.candidateAt < this.HOLD) return this.mood;
+    if (this.mood && t - this.lastSwap < this.MIN_HOLD) return this.mood;
+    return this.apply(want, t);
+  },
+  apply(mode, now) {
+    const t = (now === undefined) ? SimulationClock.elapsed : now;
+    const prev = this.mood;
+    if (prev === mode) return mode;
+    this.mood = mode;
+    this.candidate = '';
+    this.candidateAt = t;
+    this.lastSwap = t;
+    this.swaps++;
+    this.history.push({ at: Math.round(t), from: prev || '', to: mode });
+    if (this.history.length > 12) this.history.shift();
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.setMood) AudioEngine.setMood(mode);
+    return mode;
+  },
+  /* tests / UI: jump straight to a mood without waiting for the hold */
+  force(mode) { return this.apply(AudioEngine && AudioEngine.MUSIC && AudioEngine.MUSIC[mode] ? mode : 'chill'); },
+  reset() {
+    this.tension = 0; this.mood = ''; this.candidate = ''; this.candidateAt = -999;
+    this.lastSwap = -999; this.swaps = 0; this.history = [];
+    return this;
+  },
+  name() { return this.mood || (AudioEngine && AudioEngine.musicMode) || 'chill'; }
 };
 /* =====================================================================
    8. MEMORY SYSTEM — the roommate's mind, in three tiers
@@ -3070,10 +3416,20 @@ const NPCAgent = {
     this.emote = kind;
     this.emoteT = SimulationClock.elapsed + (secs || 2.2);
   },
+  /* a draw-only hop; Renderer adds it to her screen y (see bounceOffset) */
+  hop(amp, dur, squash) {
+    this.reactBounce = {
+      t: SimulationClock.elapsed, dur: dur || 0.42,
+      amp: amp || 5, squash: squash || 3
+    };
+    return this.reactBounce;
+  },
   footstep() {
     if (SimulationClock.elapsed - this.stepT < 0.2) return;
     this.stepT = SimulationClock.elapsed;
-    AudioEngine.sfx('step', { wood: true });
+    /* her steps are quieter than yours — same synth, softer gain */
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.playFoot) AudioEngine.playFoot(true);
+    else AudioEngine.sfx('step', { wood: true });
   },
   /* ---- movement ------------------------------------------------------ */
   setPath(path, world, job) {
@@ -3386,7 +3742,7 @@ const NPCAgent = {
       if (MemorySystem.stage >= 3) MemorySystem.note('No more ' + def.label.toLowerCase() + 's on the floor.');
     }
     MemorySystem.bump('tolerance', 0.03);
-    AudioEngine.sfx('place');
+    AudioEngine.playPlace(AudioEngine.materialFor(prop.type));
   },
   /* called by the interaction controller when the player does something */
   react(kind, obj, seen) {
@@ -3801,7 +4157,7 @@ const InteractionController = {
     GridWorld.move(obj, nx, ny, obj.rot);
     GridWorld.seat(obj, parent || null);       /* weld to the surface, or to the floor */
     this.settle();
-    AudioEngine.sfx('place');
+    AudioEngine.playPlace(AudioEngine.materialFor(obj.type));
     if (parent && obj.on === parent.id) {
       if (typeof Toast !== 'undefined') Toast.show('Placed on the ' + GridWorld.def(parent).label.toLowerCase() + '.', 'good');
     }
@@ -3872,7 +4228,7 @@ const InteractionController = {
     if (!o) return;
     GridWorld.seat(o, t.parent || null);
     this.settle();
-    AudioEngine.sfx('place');
+    AudioEngine.playPlace(AudioEngine.materialFor(o.type));
     this.select(o.id);
     this.pending = null;
     this.ghost.show = false;
@@ -5163,6 +5519,14 @@ const SaveSystem = {
     Apartment.build();
     SimulationClock.reset();
     MemorySystem.reset();
+    /* the soundtrack and her patience start over with the room */
+    if (typeof MusicDirector !== 'undefined') MusicDirector.reset();
+    if (typeof InteractionUI !== 'undefined') {
+      InteractionUI.pokeCombo = 0; InteractionUI.pokeAtS = -999; InteractionUI.pokeLockUntil = 0;
+      InteractionUI.repeat = 0; InteractionUI.lastTap = -999; InteractionUI.tapCount = 0;
+      InteractionUI.reaction = null;
+    }
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.playerScores) Multiplayer.playerScores = {};
     NPCAgent.init(GridWorld);
     NPCAgent.walkSpeed = 1.85;
     InteractionController.reset();
@@ -5469,6 +5833,8 @@ const App = {
   step(fdt) {
     NPCAgent.update(fdt, GridWorld);
     MemorySystem.tick(fdt, GridWorld, NPCAgent);
+    /* the soundtrack follows her mood, one step behind the simulation */
+    if (typeof MusicDirector !== 'undefined') MusicDirector.update(fdt);
   },
   /* ---- frame ---------------------------------------------------------- */
   loop(now) {
@@ -5719,9 +6085,75 @@ const NpcReaction = {
     cool: ['...what?', 'Do you need something?', 'I am right here.', 'Mm.'],
     annoyed: ['What now.', 'I am a little busy.', 'Yes? And?', 'You keep doing that.'],
     standoff: ['Give me some space, please.', 'I am not in the mood.', 'Stop. Seriously.', 'We can talk later.'],
-    sleepy: ['...mmh? I was asleep.', 'Five more minutes?', 'Zzz... oh. Hello.', 'Is it morning already?']
+    sleepy: ['...mmh? I was asleep.', 'Five more minutes?', 'Zzz... oh. Hello.', 'Is it morning already?'],
+    /* the hiss: poking past the line. Short, sharp, and she means it. */
+    hiss: ['#! I said do not poke me.', '#! Hands. Off. Now.', '#! One more and I scream — I am already screaming.',
+      '#! That is it. Talk to me later.', '#! Stop. STOP.']
   },
-  /* -> {kind, emote, line, pitch, repeat, activity} */
+  /* ---- memory callbacks ----------------------------------------------
+     She is not a fortune cookie: the first thing she says after you have
+     moved something is usually about the thing you moved. memoryLine()
+     finds the newest episode that is still fresh and echo{} phrases it,
+     so a reaction cites the room instead of a random pool.              */
+  MEM_WINDOW: 240,                    /* sim seconds a memory stays fresh   */
+  echo: {
+    witness: ['I saw you — %s', '%s I did notice, yes.', 'About that: %s', '%s Not that I am keeping score.'],
+    mystery: ['Something is off in here. %s', '%s Explain that one.', 'I keep coming back to this: %s'],
+    guest: ['We have company. %s', '%s Nice of them to come by.', '%s'],
+    poke: ['You keep doing that. %s', '%s That is my recollection of it.'],
+    interrupted: ['%s Not that I am complaining.', '%s But yes.'],
+    tidy: ['%s It is better this way.', '%s See? Better.'],
+    default: ['%s', 'By the way — %s', 'Speaking of which: %s']
+  },
+  /* the newest memory worth saying out loud, or null */
+  memoryLine(now) {
+    if (typeof MemorySystem === 'undefined' || !MemorySystem.recent) return null;
+    const t = (now === undefined) ? SimulationClock.elapsed : now;
+    let list = [];
+    try { list = MemorySystem.recent(8) || []; } catch (e) { return null; }
+    for (const ev of list) {
+      if (!ev || !ev.text) continue;
+      if (typeof ev.at === 'number' && t - ev.at > this.MEM_WINDOW) continue;
+      const pool = this.echo[ev.kind] || this.echo.default;
+      const tpl = pool[(ev.count || 1) % pool.length] || pool[0];
+      return { text: tpl.replace('%s', this.echoText(ev)), kind: ev.kind, at: ev.at, source: ev.text };
+    }
+    return null;
+  },
+  /* a remembered sentence, reshaped to sit after a dash or a colon */
+  echoText(ev) {
+    let s = String((ev && ev.text) || '').trim();
+    if (!s) return '';
+    const first = s.split(/\s+/)[0];
+    if (first !== 'I') s = s.charAt(0).toLowerCase() + s.slice(1);
+    if (!/[.!?]$/.test(s)) s += '.';
+    return s;
+  },
+  /* ---- time of day: the first hello of a new slot names it ------------ */
+  time: {
+    night: ['It is late. Should we call it a night?', 'The flat goes quiet around now.', 'Past midnight and I am still up.'],
+    morning: ['Morning. The light is nice today.', 'Coffee first, then conversation.'],
+    evening: ['This is the good light. Look at it.', 'It gets cozy this time of day.'],
+    day: ['Good light in here right now.', 'The day is going fine, honestly.']
+  },
+  lastTimeSlot: '',
+  timeHint(hourNow) {
+    const h = (typeof hourNow === 'number') ? hourNow
+      : ((typeof SimulationClock !== 'undefined' && SimulationClock.hour) ? SimulationClock.hour() : 12);
+    if (h >= 23 || h < 5) return 'night';
+    if (h < 9) return 'morning';
+    if (h >= 18) return 'evening';
+    return 'day';
+  },
+  timeLine(force) {
+    const slot = this.timeHint();
+    if (!force && this.lastTimeSlot === slot) return null;
+    this.lastTimeSlot = slot;
+    const pool = this.time[slot] || this.time.day;
+    const h = (typeof SimulationClock !== 'undefined' && SimulationClock.hour) ? SimulationClock.hour() : 12;
+    return pool[Math.floor(Math.max(0, h)) % pool.length];
+  },
+  /* -> {kind, emote, line, pitch, repeat, activity, echo, memory, time} */
   pick(ctx) {
     ctx = ctx || {};
     const rel = ctx.rel || { friendship: 0.5, irritation: 0 };
@@ -5731,7 +6163,8 @@ const NpcReaction = {
     const act = ctx.activity || 'idle';
     const mood = ctx.mood || 'neutral';
     let kind, emote, pitch = 1;
-    if (repeat >= 3 && f < 0.5 && irr > 0.32) { kind = 'standoff'; emote = 'anger'; pitch = 0.84; }
+    if (ctx.hiss === true) { kind = 'hiss'; emote = '#!'; pitch = 0.8; }
+    else if (repeat >= 3 && f < 0.5 && irr > 0.32) { kind = 'standoff'; emote = 'anger'; pitch = 0.84; }
     else if (repeat >= 2 && irr > 0.28) { kind = 'annoyed'; emote = '!?'; pitch = 0.9; }
     else if (irr > 0.68) { kind = 'standoff'; emote = 'anger'; pitch = 0.86; }
     else if (irr > 0.44) { kind = 'annoyed'; emote = '!?'; pitch = 0.92; }
@@ -5744,8 +6177,22 @@ const NpcReaction = {
     const pool = kind === 'busy'
       ? (this.busy[act] || this.busy.idle)
       : (this.lines[kind] || this.lines.neutral);
-    const line = pickOne(pool) || '...';
-    return { kind, emote, line, pitch, repeat, activity: act };
+    let line = pickOne(pool) || '...';
+    /* a fresh memory beats the generic pool, but only while she is calm
+       enough to talk — an escalating poke already has its own ladder */
+    const mem = (ctx.memory === null) ? null : (ctx.memory || this.memoryLine());
+    const calm = kind === 'neutral' || kind === 'warm' || kind === 'cool' || kind === 'annoyed';
+    const echo = (mem && mem.text && calm && repeat <= 1) ? mem.text : null;
+    if (echo) line = echo;
+    else if (kind === 'neutral' && repeat === 0) {
+      const tl = this.timeLine();
+      if (tl) line = tl;
+    }
+    return {
+      kind, emote, line, pitch, repeat, activity: act,
+      echo, memory: mem ? { kind: mem.kind, at: mem.at } : null,
+      time: this.timeHint()
+    };
   }
 };
 /* ---- what the pill menu can do, and how she answers it ---------------- */
@@ -5778,6 +6225,14 @@ const InteractionUI = {
   lastReactAt: -999, repeat: 0,        /* click escalation window       */
   reaction: null, reactionCount: 0,    /* last answer (inspectable)     */
   promptText: '', giftId: null, chipShown: false,
+  /* ---- poke escalation ------------------------------------------------
+     A poke is light: she hops, says something, and nothing in the room
+     moves. Poking again inside POKE_WINDOW stacks instead of restarting,
+     and the ladder is 1–2 amused · 3–4 annoyed · 5+ hiss. A hiss also
+     locks talk/invite for POKE_LOCK seconds; only an apology or a gift
+     clears it, the way a real roommate would.                            */
+  POKE_WINDOW: 4, POKE_HISS: 5, POKE_LOCK: 20,
+  pokeCombo: 0, pokeAtS: -999, pokeLockUntil: 0, pokes: 0, hisses: 0,
 
   init() {
     this.panel = document.getElementById('npcMenu');
@@ -5856,21 +6311,127 @@ const InteractionUI = {
     return 'reaction';
   },
 
+  /* --- the poke ladder: light, then not, then the hiss ----------------- */
+  pokeTier(combo) {
+    const n = Math.max(1, (combo === undefined) ? (this.pokeCombo || 1) : (combo | 0));
+    if (n >= this.POKE_HISS) return 'hiss';
+    if (n >= 3) return 'annoyed';
+    return 'warm';
+  },
+  /* is talking refused right now? (a hiss, until it decays or you apologise) */
+  pokeLocked(now) {
+    const t = (now === undefined) ? SimulationClock.elapsed : now;
+    if (!(this.pokeLockUntil > 0) || t >= this.pokeLockUntil) return false;
+    const rel = (typeof MemorySystem !== 'undefined') ? MemorySystem.relationship : null;
+    /* safety valve: if something else already cooled her down, let it go */
+    if (rel && (rel.irritation || 0) < 0.1) return false;
+    return true;
+  },
+  pokeLockLeft(now) {
+    const t = (now === undefined) ? SimulationClock.elapsed : now;
+    if (!this.pokeLocked(t)) return 0;
+    return Math.max(0, this.pokeLockUntil - t);
+  },
+  /* who has annoyed her most? (multiplayer grudge, else null) */
+  grudgeTarget() {
+    if (typeof Multiplayer === 'undefined' || !Multiplayer.topGrudge) return null;
+    const top = Multiplayer.topGrudge(0.05);
+    if (!top) return null;
+    /* `local` is this machine's own player, whether or not a room is open */
+    const self = (top.id === 'local') || (!!Multiplayer.selfId && top.id === Multiplayer.selfId);
+    return { id: top.id, name: self ? 'you' : (top.name || 'a guest'), self, annoyance: top.annoyance };
+  },
+  guestName() {
+    const g = this.grudgeTarget();
+    return g ? g.name : '';
+  },
+
   /* instant, in-world answer — never opens a panel */
   react() {
+    const elapsed = SimulationClock.elapsed;
     const rel = MemorySystem.relationship || (MemorySystem.relationship = { friendship: 0.5, irritation: 0.04, trust: 0.5, preferredGift: 'plant' });
+    /* a pause longer than POKE_WINDOW means she has forgotten the last poke */
+    const gap = elapsed - this.pokeAtS;
+    this.pokeCombo = (gap >= 0 && gap <= this.POKE_WINDOW) ? Math.min(9, this.pokeCombo + 1) : 1;
+    this.pokeAtS = elapsed;
+    this.pokes++;
+    this.repeat = this.pokeCombo - 1;
+    this.lastReactAt = nowMs();
+    AudioEngine.unlock();
+    const tier = this.pokeTier(this.pokeCombo);
+    if (tier === 'hiss') return this.hiss();
     const mood = (typeof MemorySystem.emotion === 'function') ? MemorySystem.emotion(NPCAgent) : 'neutral';
-    const t = nowMs();
-    this.repeat = (t - this.lastReactAt < 1600) ? Math.min(6, this.repeat + 1) : 0;
-    this.lastReactAt = t;
     const r = NpcReaction.pick({ rel, mood, repeat: this.repeat, activity: NpcReaction.activity() });
-    const hard = r.kind === 'annoyed' || r.kind === 'standoff';
+    if (tier === 'annoyed') {
+      /* 3–4: the polite mask slips no matter how good the friendship is */
+      r.kind = 'annoyed'; r.emote = '!?'; r.pitch = 0.92; r.echo = null; r.memory = null;
+      r.line = pickOne(NpcReaction.lines.annoyed);
+      rel.irritation = clamp((rel.irritation || 0) + 0.05, 0, 1);
+    } else if (r.kind === 'standoff' || r.kind === 'annoyed') {
+      r.kind = 'annoyed'; r.emote = '!?';
+    }
+    const hard = !(r.kind === 'warm' || r.kind === 'neutral' || r.kind === 'sleepy' || r.kind === 'busy' || r.kind === 'cool');
     this.faceNPC();
-    NPCAgent.reactBounce = { t: SimulationClock.elapsed, dur: hard ? 0.3 : 0.44, amp: r.kind === 'warm' ? 6 : 5, squash: hard ? 2 : 3 };
+    NPCAgent.hop(hard ? 4 : (r.kind === 'warm' ? 6 : 5), hard ? 0.3 : 0.44, hard ? 2 : 3);
     NPCAgent.say(r.line, 3.2);
     NPCAgent.emoteNow(r.emote, 2.2);
+    if (AudioEngine.playPoke) AudioEngine.playPoke(clamp(1 + this.repeat * 0.07, 0.8, 1.5));
     this.chirp(r);
-    this.reaction = { kind: r.kind, emote: r.emote, line: r.line, at: SimulationClock.elapsed, repeat: this.repeat };
+    this.reaction = {
+      kind: r.kind, emote: r.emote, line: r.line, at: elapsed,
+      repeat: this.repeat, tier, echo: r.echo || null,
+      memory: r.memory || null, time: r.time || '', guest: this.guestName()
+    };
+    this.reactionCount++;
+    if (this.repeat === 0 && typeof MemorySystem.remember === 'function') {
+      MemorySystem.remember('poke', 'Poked and answered.', null, { key: 'poke:light' });
+    }
+    if (typeof MusicDirector !== 'undefined') MusicDirector.poke(0.06 * this.pokeCombo);
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.bumpScore) {
+      Multiplayer.bumpScore(Multiplayer.selfId || 'local', { annoyance: 0.035 * this.pokeCombo });
+    }
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.broadcastNPC) Multiplayer.broadcastNPC(this.reaction);
+    this.refresh();
+    this.frame();
+    return this.reaction;
+  },
+
+  /* ---- the hiss: the end of the ladder ------------------------------- */
+  hiss() {
+    const elapsed = SimulationClock.elapsed;
+    const rel = MemorySystem.relationship || (MemorySystem.relationship = { friendship: 0.5, irritation: 0.04, trust: 0.5, preferredGift: 'plant' });
+    const guest = this.grudgeTarget();
+    const r = NpcReaction.pick({
+      rel, repeat: this.pokeCombo - 1, activity: NpcReaction.activity(),
+      hiss: true, memory: null
+    });
+    let line = r.line;
+    /* name the offender: in a shared room the hiss is addressed to somebody */
+    if (guest && !guest.self) line = guest.name + ' — ' + String(line).replace(/^#!\s*/, '') + ' #!';
+    this.faceNPC();
+    NPCAgent.hop(12, 0.22, 4);
+    NPCAgent.say(line, 3.8);
+    NPCAgent.emoteNow('anger', 2.8);
+    AudioEngine.unlock();
+    if (AudioEngine.playHiss) AudioEngine.playHiss(0.95);
+    /* past the hiss she does not hiss again, she raises her voice */
+    if (this.pokeCombo >= this.POKE_HISS + 2 && AudioEngine.playScream) AudioEngine.playScream(1.02);
+    rel.irritation = clamp((rel.irritation || 0) + 0.16, 0, 1);
+    rel.friendship = clamp((rel.friendship === undefined ? 0.5 : rel.friendship) - 0.05, 0, 1);
+    this.pokeLockUntil = elapsed + this.POKE_LOCK;
+    this.hisses++;
+    if (typeof MemorySystem.remember === 'function') {
+      MemorySystem.remember('poke', 'Poked until she hissed.', null, { key: 'poke:hiss' });
+    }
+    if (typeof MusicDirector !== 'undefined') MusicDirector.poke(0.8);
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.bumpScore) {
+      Multiplayer.bumpScore(Multiplayer.selfId || 'local', { annoyance: 0.2, hiss: true });
+    }
+    this.reaction = {
+      kind: 'hiss', emote: '#!', line, at: elapsed, repeat: this.repeat,
+      tier: 'hiss', echo: null, memory: null, time: NpcReaction.timeHint(),
+      guest: guest ? guest.name : '', lock: this.POKE_LOCK, combo: this.pokeCombo
+    };
     this.reactionCount++;
     if (typeof Multiplayer !== 'undefined' && Multiplayer.broadcastNPC) Multiplayer.broadcastNPC(this.reaction);
     this.refresh();
@@ -5878,12 +6439,32 @@ const InteractionUI = {
     return this.reaction;
   },
 
+  /* apology / gift: she lets it go and the room is social again */
+  calmDown(why) {
+    this.pokeLockUntil = 0;
+    this.pokeCombo = 0;
+    this.pokeAtS = -999;
+    this.repeat = 0;
+    const rel = (typeof MemorySystem !== 'undefined') ? MemorySystem.relationship : null;
+    if (rel) rel.irritation = clamp((rel.irritation || 0) - 0.12, 0, 1);
+    if (typeof MusicDirector !== 'undefined') MusicDirector.poke(-0.5);
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.bumpScore) {
+      Multiplayer.bumpScore(Multiplayer.selfId || 'local', { annoyance: -0.35, affinity: 0.06 });
+    }
+    return why || 'apology';
+  },
+
   /* her voice: pitch rises with friendship, drops with irritation */
   chirp(r) {
     const rel = MemorySystem.relationship || { friendship: 0.5, irritation: 0 };
     AudioEngine.unlock();
+    const hard = r.kind === 'annoyed' || r.kind === 'standoff' || r.kind === 'hiss';
+    /* angry she growls instead of beeping */
+    if (hard && AudioEngine.playGrumble) {
+      AudioEngine.playGrumble(clamp((r.pitch || 1) * 0.9, 0.7, 1.2));
+      return;
+    }
     const base = clamp(320 + (rel.friendship || 0) * 280 - (rel.irritation || 0) * 220, 170, 780) * (r.pitch || 1);
-    const hard = r.kind === 'annoyed' || r.kind === 'standoff';
     const notes = hard ? 1 : (r.kind === 'warm' ? 3 : 2);
     const t0 = (AudioEngine.ctx && AudioEngine.ctx.currentTime) || 0;
     for (let i = 0; i < notes; i++) {
@@ -5920,6 +6501,7 @@ const InteractionUI = {
     if (!this.panel) return false;
     this.openState = true;
     this.panel.classList.add('open');
+    if (AudioEngine.playPop) AudioEngine.playPop();
     if (!this.reaction) this.promptText = pickOne(['Hey. What is up?', 'Yes? I am here.', 'Hi. You wanted me?', 'Hm?']);
     this.refresh();
     this.frame();
@@ -5938,6 +6520,27 @@ const InteractionUI = {
     const def = NPC_ACTIONS[action];
     if (!def) return;
     AudioEngine.unlock();
+    /* a hiss is a real boundary: talking is refused until you apologise */
+    if ((action === 'talk' || action === 'invite') && this.pokeLocked()) {
+      if (AudioEngine.playGrumble) AudioEngine.playGrumble(0.9);
+      else AudioEngine.sfx('error');
+      const line = pickOne(['Not yet. I am still annoyed.', 'Give me a minute. Or an apology.',
+        '...later. Really later.', 'No. Not after that.']);
+      this.faceNPC();
+      NPCAgent.hop(6, 0.3, 3);
+      NPCAgent.say(line, 3.2);
+      NPCAgent.emoteNow('#!', 2.2);
+      const wait = Math.round(this.pokeLockLeft());
+      this.reaction = {
+        kind: 'refused', emote: '#!', line, at: SimulationClock.elapsed, repeat: 0,
+        action, refused: true, lock: wait
+      };
+      this.reactionCount++;
+      if (typeof Toast !== 'undefined') Toast.show('She needs ' + wait + 's — or an apology.', 'bad');
+      this.refresh();
+      this.frame();
+      return { action, line, refused: true, lock: wait };
+    }
     AudioEngine.sfx(def.sfx);
     const rel = MemorySystem.relationship || (MemorySystem.relationship = { friendship: 0.5, irritation: 0.04, trust: 0.5, preferredGift: 'plant' });
     rel.friendship = clamp((rel.friendship === undefined ? 0.5 : rel.friendship) + def.friend, 0, 1);
@@ -5946,9 +6549,11 @@ const InteractionUI = {
     const gift = action === 'gift' ? this.placeGift(rel) : null;
     const line = pickOne(def.lines);
     this.faceNPC();
-    NPCAgent.reactBounce = { t: SimulationClock.elapsed, dur: 0.42, amp: 5, squash: 3 };
+    NPCAgent.hop(5, 0.42, 3);
     NPCAgent.say(line, 4.2);
     NPCAgent.emoteNow(def.emote, 2.6);
+    /* apology and gifts are the two keys to the hiss lock */
+    if (action === 'apologize' || action === 'gift') this.calmDown(action);
     MemorySystem.remember(action, 'Player chose "' + action + '".');
     this.reaction = { kind: action, emote: def.emote, line, at: SimulationClock.elapsed, repeat: 0, action };
     this.reactionCount++;
@@ -5971,7 +6576,7 @@ const InteractionUI = {
       const o = GridWorld.add(type, x, y, 0);
       if (o) {
         this.giftId = o.id;
-        AudioEngine.sfx('place');
+        AudioEngine.playPlace(AudioEngine.materialFor(o.type));
         if (typeof Multiplayer !== 'undefined' && Multiplayer.broadcastFurn) Multiplayer.broadcastFurn('add', o);
         return o;
       }
@@ -5998,7 +6603,9 @@ const InteractionUI = {
       const act = NpcReaction.activity();
       const mood = MemorySystem.emotion(NPCAgent);
       const moodWord = this.reaction && this.reaction.kind === 'busy' ? 'busy' : mood;
-      const text = (act === 'idle' ? 'at home' : act) + ' · ' + moodWord;
+      const lock = Math.ceil(this.pokeLockLeft());
+      const text = (act === 'idle' ? 'at home' : act) + ' · ' + moodWord +
+        (lock > 0 ? ' · not talking (' + lock + 's)' : '');
       if (status.textContent !== text) status.textContent = text;
     }
     const prompt = document.getElementById('npcPrompt');
@@ -6253,6 +6860,10 @@ const Multiplayer = {
   connecting: false, reconnects: 0, connectTimeoutMs: MP_CONNECT_TIMEOUT_MS, _connectT: 0,
   camPan: null, snapshotAt: 0, remoteMood: '', prefsLoaded: false,
   stats: { sent: 0, got: 0, applied: 0 },
+  /* per-player standing with the roommate: who poked her, who brought a gift.
+     Local score of the offender is authoritative and shared, so every client
+     can hiss at the same display name. */
+  playerScores: {},
 
   /* ---- setup -------------------------------------------------------- */
   install() {
@@ -6679,6 +7290,7 @@ const Multiplayer = {
       case 'chat': this.applyRemoteChat(msg); break;
       case 'hi5': this.applyHighFive(msg); break;
       case 'npc': this.applyRemoteNPC(msg); break;
+      case 'scores': this.applyScores(msg); break;
       case 'furn': this.applyFurn(msg); break;
       case 'bye':
         /* a guest only ever hears from the host, so the first peer a joiner
@@ -6730,7 +7342,8 @@ const Multiplayer = {
       /* answer with everything a visitor needs to walk into this flat */
       this.sendTo(sid, {
         t: 'welcome', room: this.room, peers: this.peerList(),
-        objects: GridWorld.objects.map(o => this.snap(o)), npc: this.npcSnapshot()
+        objects: GridWorld.objects.map(o => this.snap(o)), npc: this.npcSnapshot(),
+        scores: this.scoresSnapshot()
       });
       const me = this.player;
       this.sendTo(sid, { t: 'hello', name: this.name, look: this.lookIndex, fx: me ? me.fx : 5.5, fy: me ? me.fy : 8.5, dir: me ? me.dir : 'S' });
@@ -6815,6 +7428,7 @@ const Multiplayer = {
       npcMood: (typeof MemorySystem.emotion === 'function') ? MemorySystem.emotion(NPCAgent) : 'neutral',
       rel: this.relationshipSnapshot(),
       needs: this.needsSnapshot(),
+      scores: this.scoresSnapshot(),
       host: {
         from: this.selfId, name: this.name, look: this.lookIndex,
         fx: p ? p.fx : 5.5, fy: p ? p.fy : 8.5, dir: p ? p.dir : 'S'
@@ -6853,6 +7467,8 @@ const Multiplayer = {
         }
       }
       this.remoteMood = msg.npcMood ? String(msg.npcMood) : '';
+      /* late joiner: inherit who has been poking her */
+      if (msg.scores) this.applyScoresSnapshot(msg.scores);
       /* the host is the first identity a joiner meets */
       if (msg.host && msg.host.from && msg.host.from !== this.selfId) {
         this.addVisitor({ t: 'hello', from: msg.host.from, name: msg.host.name, look: msg.host.look,
@@ -6933,6 +7549,7 @@ const Multiplayer = {
     }
     if (Array.isArray(msg.objects)) this.applySnapshot(msg.objects);
     this.applyNpcSnapshot(msg.npc);
+    if (msg.scores) this.applyScoresSnapshot(msg.scores);
     this.respawnIfStuck();
   },
   applyRemotePos(msg) {
@@ -6968,14 +7585,21 @@ const Multiplayer = {
     if (me) { me.emote = 'hi5'; me.emoteT = SimulationClock.elapsed + 2.6; }
     NPCAgent.say('Look at that — friends already.', 4);
     NPCAgent.emoteNow('hi5', 2.6);
-    AudioEngine.sfx('chime');
+    if (AudioEngine.playWave) AudioEngine.playWave(); else AudioEngine.sfx('chime');
   },
   applyRemoteNPC(msg) {
     if (!msg || !msg.line) return;
     NPCAgent.say(String(msg.line).slice(0, 90), 3.2);
     if (msg.emote) NPCAgent.emoteNow(msg.emote, 2.2);
-    NPCAgent.reactBounce = { t: SimulationClock.elapsed, dur: 0.42, amp: 5, squash: 3 };
-    InteractionUI.reaction = { kind: msg.kind || 'remote', emote: msg.emote || '', line: String(msg.line), at: SimulationClock.elapsed, repeat: 0 };
+    NPCAgent.hop(msg.kind === 'hiss' ? 10 : 5, 0.42, 3);
+    /* a poke somebody else made still counts against them on this machine,
+       but it is a derived copy: do not re-broadcast it */
+    const from = msg.by || msg.from;
+    if (from && from !== this.selfId && this.bumpScore) {
+      const hard = msg.kind === 'hiss' || msg.kind === 'annoyed' || msg.kind === 'standoff';
+      this.bumpScore(from, { annoyance: hard ? 0.12 : 0.03, hiss: msg.kind === 'hiss' }, false);
+    }
+    InteractionUI.reaction = { kind: msg.kind || 'remote', emote: msg.emote || '', line: String(msg.line), at: SimulationClock.elapsed, repeat: 0, guest: msg.name || '' };
   },
   applyFurn(msg) {
     const raw = msg && msg.o;
@@ -7006,9 +7630,116 @@ const Multiplayer = {
     } catch (e) { /* ignore a malformed object */ }
     this.applyingRemote--;
   },
+  /* ---- per-player grudges -------------------------------------------
+     Each client keeps a small score for every identity it has met:
+     `annoyance` rises when that player pokes her too much, `affinity`
+     rises with gifts and apologies. The owner of a score is the only one
+     who writes it (pokes happen on the poker's machine), everybody else
+     applies it, so "who has she had enough of" agrees across the room. */
+  scoreFor(id) {
+    return (id && this.playerScores[id]) || null;
+  },
+  nameFor(id) {
+    if (!id) return '';
+    if (id === 'local' || id === this.selfId) return this.name || 'YOU';
+    const v = this.visitors.get(id);
+    return (v && v.name) ? v.name : '';
+  },
+  bumpScore(id, delta, share) {
+    if (!id || !delta) return null;
+    const cur = this.playerScores[id]
+      || (this.playerScores[id] = { affinity: 0, annoyance: 0, name: '', at: 0, pokes: 0, hisses: 0 });
+    if (typeof delta.affinity === 'number') cur.affinity = clamp((cur.affinity || 0) + delta.affinity, 0, 4);
+    if (typeof delta.annoyance === 'number') cur.annoyance = clamp((cur.annoyance || 0) + delta.annoyance, 0, 4);
+    if (delta.poke) cur.pokes = (cur.pokes | 0) + 1;
+    if (delta.hiss) cur.hisses = (cur.hisses | 0) + 1;
+    const name = this.nameFor(id);
+    if (name) cur.name = String(name).slice(0, 12);
+    cur.at = Math.round(SimulationClock.elapsed * 10);
+    /* share it: the host relays, so a guest's grudge reaches everyone.
+       A score derived from somebody else's broadcast stays local — only the
+       player who was poked-for writes, or the numbers would drift. */
+    if (share !== false) {
+      this.send({ t: 'scores', id, s: { affinity: cur.affinity, annoyance: cur.annoyance, name: cur.name, at: cur.at } });
+    }
+    return cur;
+  },
+  applyScores(msg) {
+    if (!msg) return null;
+    /* a guest may echo somebody else's record through the host relay */
+    const id = msg.id || msg.from;
+    if (!id || id === this.selfId) return null;
+    const s = msg.s || {};
+    const cur = this.playerScores[id]
+      || (this.playerScores[id] = { affinity: 0, annoyance: 0, name: '', at: 0, pokes: 0, hisses: 0 });
+    /* newest wins; an older packet may not roll a grudge back */
+    const arrives = (typeof s.at === 'number') ? s.at : Infinity;
+    if (arrives < (cur.at || 0)) return cur;
+    if (typeof s.affinity === 'number') cur.affinity = clamp(s.affinity, 0, 4);
+    if (typeof s.annoyance === 'number') cur.annoyance = clamp(s.annoyance, 0, 4);
+    if (s.name) cur.name = String(s.name).slice(0, 12);
+    cur.at = (typeof s.at === 'number') ? s.at : cur.at;
+    return cur;
+  },
+  /* the player she is most annoyed with, or null below the floor */
+  topGrudge(min) {
+    const floor = (min === undefined) ? 0.05 : min;
+    let best = null;
+    for (const id of Object.keys(this.playerScores)) {
+      const s = this.playerScores[id];
+      if (!s) continue;
+      const score = (s.annoyance || 0) - (s.affinity || 0) * 0.25;
+      if (score < floor) continue;
+      if (!best || score > best.score) {
+        best = {
+          id, score,
+          name: s.name || this.nameFor(id) || (id === 'local' ? 'you' : 'a guest'),
+          annoyance: +(s.annoyance || 0).toFixed(2),
+          affinity: +(s.affinity || 0).toFixed(2)
+        };
+      }
+    }
+    return best;
+  },
+  grudgeList() {
+    return Object.keys(this.playerScores)
+      .map(id => {
+        const s = this.playerScores[id] || {};
+        return {
+          id, name: s.name || this.nameFor(id) || id,
+          annoyance: +(s.annoyance || 0).toFixed(2),
+          affinity: +(s.affinity || 0).toFixed(2)
+        };
+      })
+      .sort((a, b) => b.annoyance - a.annoyance);
+  },
+  scoresSnapshot() {
+    const out = {};
+    for (const id of Object.keys(this.playerScores)) {
+      const s = this.playerScores[id] || {};
+      out[id] = {
+        affinity: +(s.affinity || 0).toFixed(2),
+        annoyance: +(s.annoyance || 0).toFixed(2),
+        name: s.name || this.nameFor(id) || '',
+        at: s.at | 0
+      };
+    }
+    return out;
+  },
+  applyScoresSnapshot(map) {
+    if (!map || typeof map !== 'object') return 0;
+    let n = 0;
+    for (const id of Object.keys(map)) {
+      if (this.applyScores({ id, s: map[id] })) n++;
+    }
+    return n;
+  },
   broadcastNPC(r) {
     if (!this.active || !r) return;
-    this.send({ t: 'npc', kind: r.kind || '', emote: r.emote || '', line: r.line || '' });
+    this.send({
+      t: 'npc', kind: r.kind || '', emote: r.emote || '', line: r.line || '',
+      by: this.selfId, name: this.name || '', guest: r.guest || ''
+    });
   },
   broadcastFurn(op, o) {
     if (!this.active || !o || this.applyingRemote > 0) return;
@@ -7195,7 +7926,7 @@ const Multiplayer = {
     if (v) { this.faceVisitor(v); v.emote = 'hi5'; v.emoteT = SimulationClock.elapsed + 2.6; }
     NPCAgent.say(v ? 'A high five across the room — noted.' : 'High five! …to nobody.', 3.6);
     NPCAgent.emoteNow('hi5', 2.4);
-    AudioEngine.sfx('chime');
+    if (AudioEngine.playWave) AudioEngine.playWave(); else AudioEngine.sfx('chime');
     if (this.active) this.send({ t: 'hi5' });
     return true;
   },
@@ -7203,6 +7934,7 @@ const Multiplayer = {
     if (!v) return false;
     this.faceVisitor(v);
     this.emote('wave');
+    if (AudioEngine.playWave) AudioEngine.playWave();
     if (typeof InteractionUI !== 'undefined') InteractionUI.chirp(v);
     NPCAgent.say('Waving at ' + v.name + '? Very polite.', 3.2);
     return true;

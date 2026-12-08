@@ -1164,7 +1164,9 @@ const mpClient = `
       visitors: new Map(), sidToVisitor: new Map(), selected: null,
       held: new Set(), holdT: 0, netTick: 0, forceLoopback: true, applyingRemote: 0,
       _peerPromise: null, panelOpen: false, _announced: false, _lastPosKey: '',
-      stats: { sent: 0, got: 0, applied: 0 }, name: nm
+      stats: { sent: 0, got: 0, applied: 0 }, name: nm,
+      /* every peer keeps its own grudges, not a shared reference */
+      playerScores: {}
     });
     SaveSystem.resetAll(false);
     InteractionController.setMode('decorate');
@@ -1695,6 +1697,229 @@ test('default room welds props: moving the counter carries the mug', () => run(`
     ' legacyRepaired=' + repaired + ' floorPropKept=' + floorStays + ' weldAllNoop=' + settled;
 `));
 
+
+/* ---- PATIENCE: poking her has a ladder, and a bottom ------------------
+   One poke is affectionate, five is a hiss. The ladder is what makes her a
+   person instead of a button, so it is pinned here: 1-2 warm, 3-4 annoyed,
+   5+ a hiss that locks talk/invite for POKE_LOCK seconds. Only an apology
+   (or a gift) opens the door again, and a long pause wipes the combo.    */
+test('patience: pokes escalate warm -> annoyed -> hiss, and the hiss locks talk', () => run(`
+  SaveSystem.resetAll(false);
+  InteractionUI.close();
+  InteractionUI.pokes = 0; InteractionUI.hisses = 0;
+  InteractionUI.pokeCombo = 0; InteractionUI.pokeAtS = -999; InteractionUI.pokeLockUntil = 0;
+  const rel = MemorySystem.relationship;
+  rel.friendship = 0.62; rel.irritation = 0.04; rel.trust = 0.5;
+  const first = InteractionUI.react();
+  const second = InteractionUI.react();
+  const third = InteractionUI.react();
+  const fourth = InteractionUI.react();
+  const fifth = InteractionUI.react();
+  const warmish = first.tier === 'warm' && first.kind !== 'hiss' &&
+    second.tier === 'warm' && second.kind !== 'hiss';
+  const annoyed = third.tier === 'annoyed' && third.kind === 'annoyed' &&
+    third.emote === '!?' && fourth.tier === 'annoyed';
+  const hissed = fifth.kind === 'hiss' && fifth.tier === 'hiss' && fifth.emote === '#!' &&
+    /^#!/.test(String(fifth.line)) && InteractionUI.pokeLocked() &&
+    InteractionUI.pokeLockLeft() > 0 && InteractionUI.hisses === 1;
+  /* she is real about it: talk is refused, and refusing costs nothing */
+  const friendshipBefore = rel.friendship;
+  const refused = InteractionUI.act('talk');
+  const blocked = !!refused && refused.refused === true && refused.lock > 0 &&
+    Math.abs(rel.friendship - friendshipBefore) < 1e-9;
+  /* a pause longer than POKE_WINDOW wipes the ladder */
+  InteractionUI.calmDown('test');
+  InteractionUI.pokeAtS = SimulationClock.elapsed - (InteractionUI.POKE_WINDOW + 1);
+  const afterPause = InteractionUI.react();
+  const reset = InteractionUI.pokeCombo === 1 && afterPause.tier === 'warm';
+  /* and an apology is the key: it clears a fresh hiss lock */
+  for (let i = 0; i < 9; i++) InteractionUI.react();
+  const relocked = InteractionUI.pokeLocked();
+  InteractionUI.act('apologize');
+  const forgiven = !InteractionUI.pokeLocked() && InteractionUI.pokeCombo === 0;
+  const ok = warmish && annoyed && hissed && blocked && reset && relocked && forgiven;
+  if (!ok) throw new Error('warm=' + warmish + '[' + first.kind + ',' + second.kind + '] annoyed=' +
+    annoyed + '(' + third.kind + '/' + third.emote + ') hiss=' + hissed + '(' + fifth.kind + '/' +
+    fifth.tier + '/' + JSON.stringify(String(fifth.line).slice(0, 24)) + ') blocked=' + blocked +
+    ' reset=' + reset + ' relocked=' + relocked + ' forgiven=' + forgiven);
+  'PASS ladder=' + first.tier + '>' + third.tier + '>' + fifth.tier + ' lock=' +
+    Math.round(fifth.lock) + 's refused=' + JSON.stringify(String(refused.line).slice(0, 22)) +
+    ' comboAfterApology=' + InteractionUI.pokeCombo + ' hissesTotal=' + InteractionUI.hisses;
+`));
+
+/* ---- GRUDGES: per player, shared, and newest-wins ----------------------
+   `annoyance - affinity/4` ranks the room, `topGrudge` is who she is done
+   with, and a hiss uses that display name in a shared room. The `at`
+   stamp keeps a late or replayed packet from rolling a grudge back.      */
+test('grudges: strongest annoyance wins, newest package wins, the hiss names them', () => run(`
+  SaveSystem.resetAll(false);
+  const mk = (annoyance, affinity, name, at) => ({ annoyance, affinity, name, at, pokes: 0, hisses: 0 });
+  Multiplayer.playerScores = {
+    g1: mk(0.30, 0.00, 'ANNA', 10),
+    g2: mk(0.90, 0.00, 'BEA', 20),
+    g3: mk(0.55, 2.00, 'CYD', 30)        /* a lot of goodwill cancels a mild grudge */
+  };
+  const top = Multiplayer.topGrudge(0.05);
+  const ranks = !!top && top.id === 'g2' && top.name === 'BEA';
+  const order = Multiplayer.grudgeList().map(r => r.id).join(',');
+  const ordered = order === 'g2,g3,g1';
+  /* stale packets are ignored, fresh ones replace */
+  Multiplayer.applyScores({ id: 'g2', s: { annoyance: 0.2, name: 'BEA', at: 5 } });
+  const staleIgnored = Multiplayer.scoreFor('g2').annoyance === 0.9;
+  Multiplayer.applyScores({ id: 'g2', s: { annoyance: 1.4, name: 'BEA', at: 99 } });
+  const freshApplied = Multiplayer.scoreFor('g2').annoyance === 1.4;
+  /* a snapshot survives JSON, which is exactly what the wire does to it */
+  const snap = JSON.parse(JSON.stringify(Multiplayer.scoresSnapshot()));
+  Multiplayer.playerScores = {};
+  const restored = Multiplayer.applyScoresSnapshot(snap);
+  const roundTrip = restored === 3 && Multiplayer.scoreFor('g2').annoyance === 1.4;
+  /* she addresses the offender, and never hisses at herself */
+  const guest = InteractionUI.grudgeTarget();
+  const named = !!guest && guest.self === false && guest.id === 'g2' && guest.name === 'BEA';
+  InteractionUI.pokeCombo = InteractionUI.POKE_HISS - 1;
+  InteractionUI.pokeAtS = SimulationClock.elapsed;
+  InteractionUI.pokeLockUntil = 0;
+  const hissed = InteractionUI.react();
+  const addressed = /BEA/.test(String(hissed.line)) && /#!$/.test(String(hissed.line));
+  Multiplayer.playerScores = { local: mk(2, 0, 'YOU', 5) };
+  const mine = InteractionUI.grudgeTarget();
+  const selfNamed = !!mine && mine.self === true && mine.name === 'you';
+  Multiplayer.playerScores = {};
+  const ok = ranks && ordered && staleIgnored && freshApplied && roundTrip && named &&
+    addressed && selfNamed;
+  if (!ok) throw new Error('top=' + (top && top.id) + ' ranks=' + ranks + ' order=' + order +
+    ' stale=' + staleIgnored + ' fresh=' + freshApplied + ' roundTrip=' + roundTrip + '(' +
+    restored + ') named=' + named + ' addressed=' + addressed + '(' +
+    JSON.stringify(String(hissed.line).slice(0, 32)) + ') self=' + selfNamed);
+  'PASS top=' + top.id + '@' + top.score.toFixed(2) + ' order=' + order + ' hiss=' +
+    JSON.stringify(String(hissed.line).slice(0, 30)) + ' self=' + mine.name;
+`));
+
+/* ---- SOUNDTRACK: the director decides which mood the flat is in -------
+   pick() is pure, the hold stops the flicker, tension bleeds off on its
+   own and setMood() only stores the mode when there is no audio context,
+   so all of this is testable headless.                                   */
+test('soundtrack: picks a mood, holds it before swapping, decays on its own', () => run(`
+  SaveSystem.resetAll(false);
+  MusicDirector.reset();
+  const moods = [MusicDirector.pick(0.05, 12), MusicDirector.pick(0.5, 12),
+    MusicDirector.pick(0.95, 12), MusicDirector.pick(0.05, 2), MusicDirector.pick(0.05, 7)];
+  const mapped = moods.join(',') === 'chill,tense,angry,night,chill';
+  /* tension: a poke winds the room up, time lets it go, and it is clamped */
+  MusicDirector.tension = 0;
+  MusicDirector.poke(0.5);
+  const wound = MusicDirector.tension === 0.5;
+  MusicDirector.decay(1);
+  const bled = Math.abs(MusicDirector.tension - 0.34) < 1e-9;
+  MusicDirector.poke(5);
+  const capped = MusicDirector.tension === 1;
+  /* a candidate must hold before it swaps, and a mood sticks for MIN_HOLD */
+  MusicDirector.reset();
+  MusicDirector.apply('chill', 0);
+  MemorySystem.relationship.irritation = 0.95;
+  MemorySystem.stage = 3;
+  const at0 = MusicDirector.update(0.1, 10);
+  const at1 = MusicDirector.update(0.1, 11);
+  const at2 = MusicDirector.update(0.1, 13);
+  const holds = at0 === 'chill' && at1 === 'chill' && at2 === 'angry' &&
+    MusicDirector.swaps === 2 && MusicDirector.name() === 'angry' &&
+    AudioEngine.musicMode === 'angry';
+  /* every mood is a real row with a real progression behind it */
+  const table = ['chill', 'night', 'tense', 'angry'].every(k => !!AudioEngine.MUSIC[k]);
+  const progs = ['chill', 'night', 'tense', 'angry'].every(k => {
+    const row = AudioEngine.MUSIC[k];
+    return !!AudioEngine.CHORDS[row.prog] && Array.isArray(AudioEngine.CHORDS[row.prog]) &&
+      AudioEngine.CHORDS[row.prog].length >= 3;
+  });
+  const swap = MusicDirector.history[MusicDirector.history.length - 1];
+  MemorySystem.relationship.irritation = 0.04;
+  MemorySystem.stage = 1;
+  MusicDirector.reset();
+  const ok = mapped && wound && bled && capped && holds && table && progs;
+  if (!ok) throw new Error('moods=' + moods.join(',') + ' wound=' + wound + ' bled=' + bled +
+    ' capped=' + capped + ' holds=' + holds + '[' + [at0, at1, at2].join(',') + '/' +
+    MusicDirector.swaps + '] table=' + table + ' progs=' + progs);
+  'PASS map=' + moods.join('>') + ' decay=' + bled + ' swap=' + JSON.stringify(swap) +
+    ' mode=' + AudioEngine.musicMode;
+`));
+
+/* ---- FOLEY: what a thing is made of decides how it lands --------------- */
+test('foley: every object lands with the sound of its material', () => run(`
+  const M = AudioEngine.MATERIALS;
+  const known = ['ceramic', 'soft', 'metal', 'wood'].every(k => Array.isArray(M[k]) && M[k].length > 0);
+  const exact = AudioEngine.materialFor('mug') === 'ceramic' &&
+    AudioEngine.materialFor('sofa') === 'soft' &&
+    AudioEngine.materialFor('laptop') === 'metal' &&
+    AudioEngine.materialFor('desk') === 'wood';
+  /* nothing in the catalogue is left without a voice */
+  const missing = [];
+  for (const type of Object.keys(FURN)) {
+    const mat = AudioEngine.materialFor(type);
+    if (!M[mat]) missing.push(type);
+  }
+  /* the category fallback keeps unknown types audible, never silent */
+  const unknown = AudioEngine.materialFor('__nothing__');
+  /* and every synth is safe while the sound is muted */
+  const wasOn = AudioEngine.enabled;
+  AudioEngine.setEnabled(false);
+  let threw = '';
+  try {
+    AudioEngine.playPlace('ceramic'); AudioEngine.playPlace('soft');
+    AudioEngine.playPlace('metal'); AudioEngine.playPlace('wood');
+    AudioEngine.playFoot(true); AudioEngine.playFoot(false);
+    AudioEngine.playWave(); AudioEngine.playPop();
+    AudioEngine.playPoke(1.1); AudioEngine.playGrumble(0.9);
+    AudioEngine.playHiss(0.95); AudioEngine.playScream(1.02);
+    AudioEngine.sfx('place');
+  } catch (e) { threw = String(e && e.message); }
+  AudioEngine.setEnabled(wasOn);
+  const ok = known && exact && missing.length === 0 && !!M[unknown] && !threw;
+  if (!ok) throw new Error('known=' + known + ' exact=' + exact + ' missing=' +
+    missing.slice(0, 4).join(',') + ' unknown=' + unknown + ' threw=' + threw);
+  'PASS materials=4 objects=' + Object.keys(FURN).length + ' fallback=' + unknown +
+    ' mutedSafe=' + !threw;
+`));
+
+/* ---- DIALOGUE: memory echoes, the clock, and the hiss pool ------------- */
+test('dialogue: she quotes what you just moved, greets a new time slot, hisses from its pool',
+  () => run(`
+  SaveSystem.resetAll(false);
+  MemorySystem.reset();
+  MemorySystem.relationship.friendship = 0.6;
+  MemorySystem.relationship.irritation = 0.04;
+  MemorySystem.remember('witness', 'You moved the Desk Chair.', { x: 3, y: 3 }, { key: 't:chair' });
+  const r = NpcReaction.pick({ rel: MemorySystem.relationship, activity: 'idle', repeat: 0 });
+  const echoed = !!r.echo && /desk chair/i.test(String(r.line)) && !!r.memory &&
+    r.memory.kind === 'witness';
+  /* an escalating poke owns its line: no memory is quoted on top of it */
+  MemorySystem.relationship.irritation = 0.5;
+  const loud = NpcReaction.pick({ rel: MemorySystem.relationship, activity: 'idle', repeat: 2 });
+  const quiet = !loud.echo && loud.kind === 'annoyed';
+  /* a hiss never borrows a memory and always comes from the hiss pool */
+  const h = NpcReaction.pick({ rel: { friendship: 0.5, irritation: 0.1 }, hiss: true, memory: null });
+  const hissOk = h.kind === 'hiss' && h.emote === '#!' && !h.echo &&
+    NpcReaction.lines.hiss.indexOf(h.line) >= 0;
+  /* the clock is a real slot, and it only says hello once per slot */
+  NpcReaction.lastTimeSlot = '';
+  SimulationClock.dayMinutes = 2 * 60;
+  const nightHint = NpcReaction.timeHint() === 'night';
+  const nightLine = NpcReaction.timeLine(true);
+  const onceOnly = NpcReaction.timeLine() === null && NpcReaction.timeLine() === null;
+  const slots = NpcReaction.timeHint(14) === 'day' && NpcReaction.timeHint(7) === 'morning' &&
+    NpcReaction.timeHint(20) === 'evening';
+  /* the angry glyph survives the sprite switch */
+  NPCAgent.emoteNow('#!', 1);
+  const glyph = NPCAgent.emote === '#!';
+  SimulationClock.reset();
+  MemorySystem.relationship.irritation = 0.04;
+  const ok = echoed && quiet && hissOk && nightHint && !!nightLine && onceOnly && slots && glyph;
+  if (!ok) throw new Error('echo=' + echoed + '(' + JSON.stringify(String(r.line).slice(0, 34)) +
+    ') quiet=' + quiet + '(' + loud.kind + ') hiss=' + hissOk + ' night=' + nightHint +
+    ' line=' + JSON.stringify(String(nightLine).slice(0, 24)) + ' once=' + onceOnly +
+    ' slots=' + slots + ' glyph=' + glyph);
+  'PASS echo=' + JSON.stringify(String(r.line).slice(0, 40)) + ' hiss=' +
+    JSON.stringify(String(h.line).slice(0, 26)) + ' time=' + nightLine;
+`));
 
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
