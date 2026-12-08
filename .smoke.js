@@ -1,0 +1,1529 @@
+/* Dev-only smoke harness: runs the game script in a stubbed DOM to catch
+   runtime errors. Not part of the deliverable. */
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const m = html.match(/<script>([\s\S]*?)<\/script>/);
+if (!m) { console.error('no script found'); process.exit(1); }
+const code = m[1];
+
+const noop = () => {};
+function makeCtx() {
+  const g = { addColorStop: noop };
+  return {
+    canvas: null, imageSmoothingEnabled: true, globalAlpha: 1, globalCompositeOperation: 'source-over',
+    fillStyle: '', strokeStyle: '', lineWidth: 1, lineDashOffset: 0, font: '', textAlign: '', textBaseline: '',
+    save: noop, restore: noop, setTransform: noop, transform: noop, translate: noop, scale: noop, rotate: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop, rect: noop,
+    fill: noop, stroke: noop, clip: noop, fillRect: noop, strokeRect: noop, clearRect: noop,
+    drawImage: noop, putImageData: noop, setLineDash: noop, fillText: noop, strokeText: noop,
+    measureText: () => ({ width: 10 }),
+    createLinearGradient: () => g, createRadialGradient: () => g, createPattern: () => null,
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+  };
+}
+function makeEl(tag) {
+  return {
+    tagName: (tag || 'div').toUpperCase(), style: {}, dataset: {}, children: [], innerHTML: '', textContent: '',
+    className: '', title: '', id: '', width: 64, height: 64, clientWidth: 1280, clientHeight: 800, parentNode: null,
+    classList: {
+      _s: new Set(),
+      add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); },
+      toggle(c, on) {
+        if (on === undefined) { if (this._s.has(c)) this._s.delete(c); else this._s.add(c); }
+        else if (on) this._s.add(c); else this._s.delete(c);
+      },
+      contains(c) { return this._s.has(c); }
+    },
+    _ctx: null,
+    getContext() { if (!this._ctx) this._ctx = makeCtx(); return this._ctx; },
+    toDataURL() { return 'data:image/png;base64,AAAA'; },
+    addEventListener() {}, removeEventListener() {},
+    appendChild(c) { if (c) { this.children.push(c); c.parentNode = this; } return c; },
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); return c; },
+    insertBefore(c) { this.children.unshift(c); return c; },
+    querySelectorAll() { return []; }, querySelector() { return null; }, closest() { return null; },
+    click() {}, setPointerCapture() {}, releasePointerCapture() {}, focus() {},
+    get firstChild() { return this.children[0] || null; },
+    get lastChild() { return this.children[this.children.length - 1] || null; }
+  };
+}
+const els = new Map();
+const doc = {
+  readyState: 'complete',
+  body: makeEl('body'),
+  documentElement: makeEl('html'),
+  createElement: t => makeEl(t),
+  getElementById(id) {
+    if (!els.has(id)) { const e = makeEl(id === 'game' ? 'canvas' : 'div'); e.id = id; els.set(id, e); }
+    return els.get(id);
+  },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  addEventListener: noop, removeEventListener: noop
+};
+const store = new Map();
+const sandbox = {
+  console, Math, Date, JSON, Object, Array, String, Number, Boolean, parseInt, parseFloat, isNaN,
+  Uint8Array, Uint8ClampedArray, Uint32Array, Map, Set, Promise, Error, TypeError, Infinity, NaN,
+  setTimeout, clearTimeout, setInterval, clearInterval, performance,
+  document: doc,
+  window: { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800, addEventListener: noop, removeEventListener: noop, confirm: () => true },
+  localStorage: {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  },
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: noop
+};
+sandbox.window.document = doc;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+const results = [];
+const run = src => vm.runInContext('{' + src + '}', sandbox, { filename: 'test.js' });
+function test(name, fn) {
+  try {
+    const r = fn();
+    results.push('PASS ' + name + (r === undefined ? '' : ' :: ' + r));
+  } catch (e) {
+    const where = e && e.stack ? (e.stack.split('\n')[1] || '').trim() : '';
+    results.push('FAIL ' + name + ' :: ' + (e && e.message ? e.message : e) + '  @' + where);
+  }
+}
+
+test('load game script', () => {
+  vm.runInContext(code, sandbox, { filename: 'tiny-room.js' });
+  return 'booted=' + typeof sandbox.App;
+});
+
+test('load script + boot + 60 idle frames', () => {
+  run('window.__t = 1000;');
+  return run(`
+    App.begin();
+    let ok = 0;
+    for (let i = 0; i < 60; i++) { window.__t += 16; App.loop(window.__t); ok++; }
+    'frames=' + ok + ' hit=' + Renderer.hit.length + ' sprites=' + Renderer.sprites.length +
+    ' objs=' + GridWorld.objects.length + ' stage=' + MemorySystem.stage +
+    ' zoom=' + IsoEngine.cam.zoom.toFixed(2) + ' cam=' + Math.round(IsoEngine.cam.x) + ',' + Math.round(IsoEngine.cam.y);
+  `);
+});
+
+test('install headless pick stub (rect over the hit list)', () => {
+  return run(`
+    InteractionController.pick = function (sx, sy) {
+      const z = IsoEngine.cam.zoom;
+      for (let i = Renderer.hit.length - 1; i >= 0; i--) {
+        const e = Renderer.hit[i];
+        const p = Renderer.toScreen(e.wx, e.wy);
+        if (sx >= p.x && sy >= p.y && sx < p.x + e.w * z && sy < p.y + e.h * z) return e.o;
+      }
+      return null;
+    };
+    'pickStub=' + (typeof InteractionController.pick === 'function') + ' hit=' + Renderer.hit.length;
+  `);
+});
+
+test('pick at screen coords + drag + drop', () => {
+  return run(`
+    InteractionController.setMode('decorate');
+    InteractionController.reset();
+    const o = GridWorld.objects.find(x => x.type === 'mug' && !x.on);
+    if (!o) throw new Error('no loose mug');
+    const e = Renderer.hit.find(x => x.o.id === o.id);
+    if (!e) throw new Error('no hit entry');
+    const spr = SpriteAtlas.get(o.type, o.rot, SpriteAtlas.stateName(o), 0);
+    const p = Renderer.toScreen(e.wx + e.w / 2, e.wy + spr.ay);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => o;
+    const before = o.x + ',' + o.y;
+    InteractionController.onDown(p.x, p.y, {});
+    const dragStarted = !!InteractionController.drag;
+    const picked = InteractionController.selectedId === o.id;
+    InteractionController.onMove(p.x + 96, p.y + 48);
+    const ghost = InteractionController.ghost.x + ',' + InteractionController.ghost.y;
+    InteractionController.onUp(p.x + 96, p.y + 48);
+    InteractionController.pick = realPick;
+    'dragStarted=' + dragStarted + ' picked=' + picked +
+      ' ghost=' + ghost + ' before=' + before + ' after=' + o.x + ',' + o.y;
+  `);
+});
+
+test('spawn from drawer + rotate + toggle + remove', () => {
+  return run(`
+    InteractionController.spawn('plantFern');
+    const pendingOk = !!InteractionController.pending;
+    /* the ghost follows the real pointer now, so aim it with a screen point */
+    const aim = IsoEngine.gridToScreen(5.5, 3.5, 0);
+    InteractionController.onMove(aim.x, aim.y);
+    InteractionController.dropNew();
+    const fern = GridWorld.findAll('plantFern').pop();
+    if (!fern) throw new Error('fern not placed');
+    const at = fern.x + ',' + fern.y;
+    const id = fern.id;
+    InteractionController.select(id);
+    InteractionController.rotate(1);
+    const rot = fern.rot;
+    InteractionController.toggleState();
+    const st = fern.state;
+    InteractionController.removeSelected();
+    'pending=' + pendingOk + ' pendingCleared=' + (InteractionController.pending === null) + ' at=' + at +
+      ' rot=' + rot + ' state=' + st + ' removed=' + (GridWorld.get(id) === null);
+  `);
+});
+
+test('chaos mode nudge', () => {
+  return run(`
+    InteractionController.setMode('chaos');
+    const o = GridWorld.findAll('mug')[0] || GridWorld.objects[0];
+    const e = Renderer.hit.find(x => x.o.id === o.id);
+    if (!e) throw new Error('no hit entry for ' + o.type);
+    const p = Renderer.toScreen(e.wx + e.w / 2, e.wy + e.h / 2);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => o;
+    const before = o.x + ',' + o.y;
+    const ox0 = o.ox || 0, oy0 = o.oy || 0;
+    InteractionController.onDown(p.x, p.y, {});
+    const wobbled = (o.ox || 0) !== ox0 || (o.oy || 0) !== oy0 || (o.x + ',' + o.y) !== before;
+    const after = o.x + ',' + o.y;
+    InteractionController.onDown(p.x, p.y, {});
+    const hidden = !!o.hidden;
+    InteractionController.pick = realPick;
+    InteractionController.setMode('decorate');
+    o.hidden = false; o.ox = 0; o.oy = 0;
+    'clicked=' + o.type + ' before=' + before + ' after=' + after +
+      ' wobbled=' + wobbled + ' hiddenOnDouble=' + hidden;
+  `);
+});
+test('drag a lone chair to a new tile (controlled room)', () => {
+  return run(`
+    InteractionController.setMode('decorate');
+    InteractionController.reset();
+    GridWorld.objects.length = 0;
+    GridWorld.nextId = 1;
+    const chair = GridWorld.add('chair', 5, 5, 0);
+    window.__t += 16;
+    App.loop(window.__t);
+    const e = Renderer.hit.find(x => x.o.id === chair.id);
+    if (!e) throw new Error('chair not drawn');
+    const p = Renderer.toScreen(e.wx + e.w / 2, e.wy + e.h * 0.5);
+    const before = chair.x + ',' + chair.y;
+    InteractionController.onDown(p.x, p.y, {});
+    const grabbed = !!InteractionController.drag && InteractionController.drag.id === chair.id;
+    InteractionController.onMove(p.x + 72, p.y + 36);
+    const ghost = InteractionController.ghost.x + ',' + InteractionController.ghost.y + (InteractionController.ghost.valid ? ' ok' : ' bad');
+    InteractionController.onUp(p.x + 72, p.y + 36);
+    const moved = chair.x + ',' + chair.y;
+    SaveSystem.resetAll();
+    'grabbed=' + grabbed + ' before=' + before + ' ghost=' + ghost + ' after=' + moved;
+  `);
+});
+
+test('rect-based pickAt stub (headless has no pixels)', () => {
+  return run(`
+    /* keep a rect helper around for ad-hoc checks, but never replace
+       Renderer.pickAt: InteractionController.pick is the stubbed seam.       */
+    window.__pick = (sx, sy) => {
+      const z = IsoEngine.cam.zoom;
+      for (let i = Renderer.hit.length - 1; i >= 0; i--) {
+        const e = Renderer.hit[i];
+        const p = Renderer.toScreen(e.wx, e.wy);
+        if (sx >= p.x && sy >= p.y && sx < p.x + e.w * z && sy < p.y + e.h * z) return e.o;
+      }
+      return null;
+    };
+    const npcEntry = Renderer.hit.find(x => x.o && x.o.isNPC);
+    'hits=' + Renderer.hit.length + ' npcEntry=' + !!npcEntry +
+      ' pickAtIsReal=' + (Renderer.pickAt.name === 'pickAt' || typeof Renderer.pickAt === 'function');
+  `);
+});
+
+test('observe + photo mode + capture', () => {
+  return run(`
+    InteractionController.setMode('observe');
+    const obs = InteractionController.mode;
+    InteractionController.setMode('photo');
+    const url = PhotoMode.capture();
+    const off = document.getElementById('start');
+    'observe=' + obs + ' url=' + (url ? url.slice(0, 22) : 'null') + ' objs=' + GridWorld.objects.length;
+  `);
+});
+
+test('debug overlay + save / load / reset', () => {
+  return run(`
+    DebugOverlay.toggle(true);
+    window.__t += 500;
+    App.loop(window.__t);
+    const on = DebugOverlay.on;
+    const saved = SaveSystem.save();
+    const before = GridWorld.objects.length;
+    const loaded = SaveSystem.load();
+    const after = GridWorld.objects.length;
+    DebugOverlay.toggle(false);
+    'on=' + on + ' saved=' + saved + ' loaded=' + loaded + ' objs=' + before + '->' + after;
+  `);
+});
+
+test('sim minutes @4x: clock, pathing, memory', () => {
+  return run(`
+    SimulationClock.setSpeed(4);
+    let t = window.__t;
+    for (let i = 0; i < 900; i++) { t += 16; App.loop(t); }
+    window.__t = t;
+    'clock=' + SimulationClock.hhmm() + ' stage=' + MemorySystem.stage +
+      ' job=' + (NPCAgent.job ? NPCAgent.job.kind : 'none') +
+      ' known=' + MemorySystem.known.objects.size + ' events=' + MemorySystem.events.length +
+      ' pos=' + NPCAgent.tileX + ',' + NPCAgent.tileY + ' path=' + (NPCAgent.path ? NPCAgent.path.length : 0);
+  `);
+});
+
+test('preset layout is sane (bounds, overlaps, stacks)', () => {
+  return run(`
+    SaveSystem.resetAll();
+    const issues = [];
+    const solid = new Map();
+    for (const o of GridWorld.objects) {
+      const d = GridWorld.def(o);
+      const fp = GridWorld.footprint(o);
+      if (o.x < 0 || o.y < 0 || o.x + fp.w > ROOM_W || o.y + fp.h > ROOM_H) {
+        issues.push(o.type + ' out of bounds');
+      }
+      if (d.solid && !o.on) {
+        for (const [tx, ty] of GridWorld.tilesOf(o)) {
+          const k = tx + ',' + ty;
+          if (solid.has(k)) issues.push(o.type + ' overlaps ' + solid.get(k) + ' @' + k);
+          else solid.set(k, o.type);
+        }
+      }
+      if (o.on) {
+        const p = GridWorld.get(o.on);
+        if (!p) issues.push(o.type + ' orphaned stack');
+        else {
+          const pf = GridWorld.footprint(p);
+          if (o.x < p.x || o.y < p.y || o.x >= p.x + pf.w || o.y >= p.y + pf.h) {
+            issues.push(o.type + ' not on ' + p.type);
+          }
+        }
+      }
+    }
+    // everything must be reachable: the NPC needs at least one free tile
+    const grid = GridWorld.solidGrid();
+    let free = 0;
+    for (let i = 0; i < grid.length; i++) if (!grid[i]) free++;
+    'issues=' + (issues.length ? issues.slice(0, 6).join('; ') : 'none') + ' freeTiles=' + free;
+  `);
+});
+
+test('stage change + speech + reset to preset', () => {
+  return run(`
+    MemorySystem.bump('suspicion', 5);
+    MemorySystem.tick(0.2, GridWorld, NPCAgent);
+    const stage = MemorySystem.stage;
+    const line = Speech.pick('idle', stage);
+    SaveSystem.resetAll();
+    'stage=' + stage + ' line=' + JSON.stringify(String(line)).slice(0, 42) +
+      ' objs-after-reset=' + GridWorld.objects.length + ' hhmm=' + SimulationClock.hhmm();
+  `);
+});
+
+test('req1: clicking the roommate opens the panel (rug under her feet)', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    InteractionController.setMode('decorate');
+    InteractionController.enabled = true;
+    NPCAgent.tileX = 4; NPCAgent.tileY = 5; NPCAgent.fx = 4.5; NPCAgent.fy = 5.5;
+    window.__t += 16; App.loop(window.__t);
+    const e = Renderer.hit.find(x => x.o && x.o.isNPC);
+    if (!e) throw new Error('npc missing from hit list');
+    const rugEntry = Renderer.hit.find(x => x.o && GridWorld.def(x.o).floorLayer);
+    const npcIndex = Renderer.hit.indexOf(e);
+    const rugIndex = rugEntry ? Renderer.hit.indexOf(rugEntry) : -1;
+    /* her sprite really is at her feet, depth-sorted with the scene */
+    const wpN = NPCAgent.worldPos();
+    const sprN = NPCSprite.get(NPCAgent.dir, NPCAgent.frame, NPCAgent.pose, MemorySystem.emotion(NPCAgent));
+    const anchorOk = Math.abs((e.wx + sprN.ax) - wpN.x) <= 1 && Math.abs((e.wy + sprN.ay) - (wpN.y + 2)) <= 1;
+    const p = Renderer.toScreen(e.wx + e.w / 2, e.wy + e.h * 0.55);
+    /* headless canvases have no pixels, so drive the pick directly */
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => NPC_PICK;
+    InteractionController.onDown(p.x, p.y, {});
+    const panel = InteractionUI.isOpen();
+    InteractionController._hoverT = 0;
+    const cur = InteractionController.updateHover(p.x, p.y);
+    InteractionController.pick = realPick;
+    InteractionUI.close();
+    'npcInHit=' + !!e + ' panelOpens=' + panel + ' hoverCursor=' + cur + ' npcHover=' + InteractionController.hover.npc +
+      ' rugBeforeNpc=' + (rugIndex >= 0 && rugIndex < npcIndex) + ' anchorOk=' + anchorOk + ' hits=' + Renderer.hit.length;
+  `);
+});
+
+test('req1: furniture drawn in front of her still wins the click', () => {
+  return run(`
+    const npcEntry = Renderer.hit.find(x => x.o && x.o.isNPC);
+    const chair = GridWorld.objects.find(o => !o.hidden && !GridWorld.def(o).floorLayer);
+    Renderer.hit.push({ o: chair, cv: null, wx: npcEntry.wx, wy: npcEntry.wy, w: npcEntry.w, h: npcEntry.h });
+    const p = Renderer.toScreen(npcEntry.wx + npcEntry.w / 2, npcEntry.wy + npcEntry.h * 0.55);
+    const picked = Renderer.pickAt(p.x, p.y);
+    Renderer.hit.pop();
+    'frontFurnitureWins=' + (picked !== null && picked.id === chair.id) + ' type=' + (picked && picked.type);
+  `);
+});
+
+test('req2: wall-mounted items need a wall; floor items do not', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    const mid = GridWorld.canPlace('poster', 5, 5, 0);
+    const backFree = GridWorld.canPlace('poster', 2, 0, 0);
+    const sideFree = GridWorld.canPlace('poster', 0, 6, 0);
+    const backTaken = GridWorld.canPlace('poster', 7, 0, 0);
+    const shelfMid = GridWorld.canPlace('bookshelf', 5, 5, 0);
+    const shelfWall = GridWorld.canPlace('bookshelf', 10, 0, 0);
+    const floorMid = GridWorld.canPlace('sideTable', 6, 5, 0);
+    /* the rule is a property of the definition, not of a category */
+    const catWall = FURN.poster.cat === 'wall', mountWall = FURN.poster.mount === 'wall';
+    const floorMount = FURN.poster.mount !== 'floor' && FURN.sideTable.mount === 'floor';
+    'posterMid=' + mid.ok + '(' + mid.reason + ') posterBackFree=' + backFree.ok + ' posterSideFree=' + sideFree.ok +
+      ' posterOnShelfTile=' + backTaken.ok + '(' + backTaken.reason + ')' +
+      ' shelfMid=' + shelfMid.ok + '(' + shelfMid.reason + ')' + ' shelfWall=' + shelfWall.ok +
+      ' floorMid=' + floorMid.ok + ' mountProps=' + (catWall && mountWall && floorMount);
+  `);
+});
+
+test('req3: stacked props sit on the real surface height', () => {
+  return run(`
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    const desk = GridWorld.add('desk', 4, 4, 0);
+    const mug = GridWorld.add('mug', 5, 4, 0, { on: desk.id });
+    const stove = GridWorld.add('stove', 2, 7, 0);
+    const pot = GridWorld.add('pot', 2, 7, 0, { on: stove.id });
+    const side = GridWorld.add('sideTable', 8, 8, 0);
+    const lamp = GridWorld.add('tableLamp', 8, 8, 0, { on: side.id });
+    window.__t += 16; App.loop(window.__t);
+    const hitOf = id => Renderer.hit.find(x => x.o.id === id);
+    const liftOf = (o, cx, cy) => {
+      const e = hitOf(o.id);
+      const spr = SpriteAtlas.get(o.type, o.rot, SpriteAtlas.stateName(o), 0);
+      return IsoEngine.gridToWorld(cx, cy, 0).y - (e.wy + spr.ay);
+    };
+    const mugLift = liftOf(mug, 5.5, 4.5);
+    const potLift = liftOf(pot, 2.5, 7.5);
+    const lampLift = liftOf(lamp, 8.5, 8.5);
+    const ok = (v, want) => Math.abs(v - want) <= 4;
+    const w1 = FURN.desk.surfH - FURN.mug.sit, w2 = FURN.stove.surfH - FURN.pot.sit, w3 = FURN.sideTable.surfH - FURN.tableLamp.sit;
+    'mugLift=' + mugLift.toFixed(1) + '/' + w1 + ' potLift=' + potLift.toFixed(1) + '/' + w2 +
+      ' lampLift=' + lampLift.toFixed(1) + '/' + w3 +
+      ' allOk=' + (ok(mugLift, w1) && ok(potLift, w2) && ok(lampLift, w3));
+  `);
+});
+
+test('req3/4: children follow their parent when it moves and rotates', () => {
+  return run(`
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    const desk = GridWorld.add('desk', 4, 4, 0);
+    const laptop = GridWorld.add('laptop', 4, 4, 0, { on: desk.id });
+    const mug = GridWorld.add('mug', 5, 4, 0, { on: desk.id });
+    const before = mug.ox + ',' + mug.oy;
+    GridWorld.move(desk, 6, 6);
+    const moved = mug.x + ',' + mug.y + ' on=' + (mug.on === desk.id);
+    GridWorld.move(desk, 6, 6, 1);
+    const fp = GridWorld.footprint(desk);
+    const inside = [mug, laptop].every(o => o.x >= desk.x && o.y >= desk.y && o.x < desk.x + fp.w && o.y < desk.y + fp.h);
+    const stayed = [mug, laptop].every(o => o.on === desk.id);
+    const after = mug.ox + ',' + mug.oy;
+    GridWorld.move(desk, 6, 6, 0);
+    const backFp = GridWorld.footprint(desk);
+    'before=' + before + ' moved=' + moved + ' rotOffsets=' + after + ' inside=' + inside +
+      ' attached=' + stayed + ' fp=' + fp.w + 'x' + fp.h + ' back=' + backFp.w + 'x' + backFp.h;
+  `);
+});
+
+test('req4: quarter turns swap width/depth and never mutate the definition', () => {
+  return run(`
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    const bed = GridWorld.add('bed', 2, 2, 0);
+    const seen = [];
+    for (let r = 0; r < 5; r++) {
+      const fp = GridWorld.footprint(bed);
+      seen.push(fp.w + 'x' + fp.h);
+      GridWorld.move(bed, bed.x, bed.y, bed.rot + 1);
+    }
+    'footprints=' + seen.join(' ') + ' def=' + FURN.bed.fw + 'x' + FURN.bed.fh + ' rot=' + bed.rot;
+  `);
+});
+
+test('req4: the roommate can never be buried by furniture', () => {
+  return run(`
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    NPCAgent.tileX = 5; NPCAgent.tileY = 5; NPCAgent.fx = 5.5; NPCAgent.fy = 5.5;
+    const blocked = GridWorld.canPlace('sofa', 5, 5, 0);
+    const nextTo = GridWorld.canPlace('sofa', 6, 5, 0);
+    const sofa = GridWorld.add('sofa', 5, 5, 0);
+    const trapped = !!GridWorld.solidGrid()[5 * ROOM_W + 5];
+    const moved = NPCAgent.evacuate(GridWorld);
+    const free = !GridWorld.solidGrid()[NPCAgent.tileY * ROOM_W + NPCAgent.tileX];
+    'placeOnHer=' + blocked.ok + '(' + blocked.reason + ') besideOk=' + nextTo.ok +
+      ' trapped=' + trapped + ' evacuated=' + moved + ' freeAfter=' + free + ' at=' + NPCAgent.tileX + ',' + NPCAgent.tileY;
+  `);
+});
+
+test('req5: unified save + reload keeps layout, stacks and relationship', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    const rel = MemorySystem.relationship;
+    rel.friendship = 0.77; rel.irritation = 0.31; rel.trust = 0.66;
+    MemorySystem.needs.hunger = 0.42;
+    MemorySystem.stage = 2;
+    const desk = GridWorld.find('desk');
+    if (!GridWorld.objects.some(o => o.type === 'laptop' && o.on === desk.id)) throw new Error('preset has no laptop on the desk');
+    GridWorld.move(desk, desk.x, desk.y, (desk.rot + 1) % 4);
+    const want = desk.x + ',' + desk.y + ',' + desk.rot;
+    if (!SaveSystem.save()) throw new Error('save failed');
+    const raw = JSON.parse(localStorage.getItem(SaveSystem.KEY));
+    GridWorld.objects.length = 0;
+    rel.friendship = 0;
+    if (!SaveSystem.load()) throw new Error('load failed');
+    const d2 = GridWorld.find('desk');
+    const m2 = GridWorld.objects.find(o => o.type === 'laptop' && o.on === d2.id);
+    const onDesk = !!m2 && m2.x >= d2.x && m2.y >= d2.y;
+    'v=' + raw.v + ' key=' + SaveSystem.KEY + ' desk=' + (d2.x + ',' + d2.y + ',' + d2.rot) + ' want=' + want +
+      ' laptopOnDesk=' + onDesk + ' friendship=' + MemorySystem.relationship.friendship.toFixed(2) +
+      ' trust=' + MemorySystem.relationship.trust.toFixed(2) + ' hunger=' + MemorySystem.needs.hunger.toFixed(2) +
+      ' stage=' + MemorySystem.stage + ' objs=' + GridWorld.objects.length;
+  `);
+});
+
+test('req5: legacy v1 save migrates without data loss', () => {
+  return run(`
+    const legacy = { v: 1, t: 1, clock: { dayMinutes: 700, day: 3 }, nextId: 99,
+      objects: [
+        { id: 'o5', type: 'chair', x: 3, y: 3, rot: 0, state: 0, on: null, ox: 0, oy: 0, hidden: false },
+        { id: 'o6', type: 'mug', x: 3, y: 3, rot: 0, state: 1, on: 'o5', ox: 0, oy: 0, hidden: false } ],
+      npc: { tileX: 2, tileY: 2, dir: 'E' },
+      mem: { needs: { energy: 0.9, caffeine: 0.1 }, stage: 2, facts: { coffee: 4 }, notes: [] },
+      phase2: { relationship: { friendship: 0.33, irritation: 0.44, trust: 0.6 } } };
+    localStorage.removeItem(SaveSystem.KEY);
+    localStorage.setItem('tinyroom.save.v1', JSON.stringify(legacy));
+    const ok = SaveSystem.load();
+    const chair = GridWorld.get('o5');
+    const mug = GridWorld.objects.find(o => o.id === 'o6');
+    const now = JSON.parse(localStorage.getItem(SaveSystem.KEY) || 'null');
+    'ok=' + ok + ' chair=' + (chair ? chair.x + ',' + chair.y : 'gone') + ' mugOn=' + (mug && mug.on) +
+      ' stage=' + MemorySystem.stage + ' energy=' + MemorySystem.needs.energy.toFixed(2) +
+      ' friendship=' + MemorySystem.relationship.friendship.toFixed(2) + ' migratedV=' + (now && now.v) +
+      ' legacyKept=' + !!localStorage.getItem('tinyroom.save.v1');
+  `);
+});
+
+test('req5: Reset Room restores defaults and clears every save key', () => {
+  return run(`
+    SaveSystem.save();
+    MemorySystem.relationship.friendship = 0.05;
+    MemorySystem.needs.energy = 0.1;
+    const ok = SaveSystem.resetAll(false);
+    const keys = [SaveSystem.KEY].concat(SaveSystem.LEGACY).filter(k => localStorage.getItem(k));
+    const fresh = JSON.parse(localStorage.getItem(SaveSystem.KEY));
+    'ok=' + ok + ' leftoverKeys=' + (keys.length ? keys.join(',') : 'none') +
+      ' objs=' + GridWorld.objects.length + ' savedObjs=' + (fresh && fresh.room ? fresh.room.objects.length : -1) +
+      ' friendship=' + MemorySystem.relationship.friendship.toFixed(2) +
+      ' energy=' + MemorySystem.needs.energy.toFixed(2) + ' clock=' + SimulationClock.hhmm() +
+      ' pos=' + NPCAgent.tileX + ',' + NPCAgent.tileY;
+  `);
+});
+
+test('req6: hover highlight + cursor for the roommate and interactive items', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    InteractionController.enabled = true;
+    window.__t += 16; App.loop(window.__t);
+    const npcEntry = Renderer.hit.find(x => x.o && x.o.isNPC);
+    const p = Renderer.toScreen(npcEntry.wx + npcEntry.w / 2, npcEntry.wy + npcEntry.h * 0.55);
+    const lamp = GridWorld.findAll('tableLamp')[0];
+    const chair = GridWorld.findAll('chair')[0];
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => NPC_PICK;
+    InteractionController._hoverT = 0;
+    const curNpc = InteractionController.updateHover(p.x, p.y);
+    const npcHover = InteractionController.hover.npc;
+    InteractionController.pick = () => lamp;
+    InteractionController._hoverT = 0;
+    const curLamp = InteractionController.updateHover(p.x, p.y);
+    const lampHover = InteractionController.hover.interactive;
+    InteractionController.pick = () => chair;
+    InteractionController._hoverT = 0;
+    const curChair = InteractionController.updateHover(p.x, p.y);
+    const chairHover = InteractionController.hover.interactive;
+    InteractionController.pick = () => null;
+    InteractionController._hoverT = 0;
+    const curEmpty = InteractionController.updateHover(3, 3);
+    InteractionController.pick = realPick;
+    InteractionController.clearHover();
+    'npc=' + curNpc + '/' + npcHover + ' lamp=' + curLamp + '/' + lampHover +
+      ' chair=' + curChair + '/' + chairHover + ' empty=' + curEmpty +
+      ' canvasCursor=' + Renderer.canvas.style.cursor;
+  `);
+});
+
+test('req7: rapid edits to one object merge into a single memory', () => {
+  return run(`
+    MemorySystem.reset();
+    const chair = GridWorld.objects.find(o => o.type === 'chair') || GridWorld.add('chair', 2, 2, 0);
+    for (let i = 0; i < 6; i++) MemorySystem.onPlayerAction('rotate', chair, true);
+    const witness = MemorySystem.events.filter(e => e.kind === 'witness');
+    const first = witness.length;
+    const count = witness.length ? witness[0].count : 0;
+    const text1 = witness.length ? witness[0].text : '';
+    const stool = GridWorld.add('stool', 1, 1, 0);
+    MemorySystem.onPlayerAction('move', stool, true);
+    const second = MemorySystem.events.filter(e => e.kind === 'witness').length;
+    'merged=' + first + ' count=' + count + ' eventsAfterOther=' + second +
+      ' text=' + JSON.stringify(text1);
+  `);
+});
+
+test('req8: full sim still ticks after all of the above', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    SimulationClock.setSpeed(4);
+    let t = window.__t;
+    for (let i = 0; i < 600; i++) { t += 16; App.loop(t); }
+    window.__t = t;
+    const grid = GridWorld.solidGrid();
+    const trapped = !!grid[NPCAgent.tileY * ROOM_W + NPCAgent.tileX];
+    'clock=' + SimulationClock.hhmm() + ' job=' + (NPCAgent.job ? NPCAgent.job.kind : 'none') +
+      ' pose=' + NPCAgent.pose + ' trapped=' + trapped + ' events=' + MemorySystem.events.length +
+      ' objs=' + GridWorld.objects.length;
+  `);
+});
+
+test('req1: pickAt skips baked shadows and honours draw order', () => {
+  return run(`
+    const hit0 = Renderer.hit, ctx0 = Renderer._pickCtx;
+    const cam0 = { x: IsoEngine.cam.x, y: IsoEngine.cam.y, zoom: IsoEngine.cam.zoom };
+    IsoEngine.cam.x = 0; IsoEngine.cam.y = 0; IsoEngine.cam.zoom = 1;
+    /* stand-in for the 1x1 sampling canvas: alpha comes from the sprite marker */
+    Renderer._pickCtx = {
+      _a: 0,
+      clearRect() { },
+      drawImage(cv) { this._a = (cv && cv.__alpha) || 0; },
+      getImageData() { const d = new Uint8ClampedArray(4); d[3] = this._a; return { data: d }; }
+    };
+    const entry = (name, alpha, isNPC) => ({ cv: { __alpha: alpha }, o: isNPC ? NPC_PICK : { id: name, type: name }, wx: 0, wy: 0, w: 20, h: 20 });
+    Renderer.hit = [entry('rug', 255), entry('', 255, true), entry('shadow', 64)];
+    const r1 = Renderer.pickAt(5, 5);
+    Renderer.hit = [entry('rug', 255), entry('', 255, true)];
+    const r2 = Renderer.pickAt(5, 5);
+    Renderer.hit = [entry('', 255, true), entry('sofaFront', 255)];
+    const r3 = Renderer.pickAt(5, 5);
+    Renderer.hit = [entry('shadowOnly', 64)];
+    const r4 = Renderer.pickAt(5, 5);
+    Renderer.hit = hit0; Renderer._pickCtx = ctx0;
+    IsoEngine.cam.x = cam0.x; IsoEngine.cam.y = cam0.y; IsoEngine.cam.zoom = cam0.zoom;
+    'shadowSkipped=' + !!(r1 && r1.isNPC) + ' npcWinsOverRug=' + !!(r2 && r2.isNPC) +
+      ' frontFurnitureWins=' + (r3 && r3.id === 'sofaFront') + ' shadowOnlyIsNull=' + (r4 === null) +
+      ' r1=' + (r1 && (r1.id || r1.type)) + ' r4=' + (r4 && (r4.id || r4.type)) +
+      ' zoom=' + IsoEngine.cam.zoom;
+  `);
+});
+
+test('req5: props on a rotated parent survive save/load', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    const cred = GridWorld.find('credenza');
+    const kids = GridWorld.allChildren(cred);
+    if (kids.length < 2) throw new Error('credenza has ' + kids.length + ' props');
+    const before = kids.map(k => k.type + '@' + k.ox + ',' + k.oy).sort().join(' ');
+    SaveSystem.save();
+    GridWorld.objects.length = 0;
+    SaveSystem.load();
+    const c2 = GridWorld.find('credenza');
+    const k2 = GridWorld.allChildren(c2).map(k => k.type + '@' + k.ox + ',' + k.oy).sort().join(' ');
+    const f2 = GridWorld.footprint(c2);
+    'rot=' + c2.rot + ' fp=' + f2.w + 'x' + f2.h + ' before=[' + before + '] after=[' + k2 + ']' +
+      ' same=' + (before === k2) + ' kids=' + GridWorld.allChildren(c2).length;
+  `);
+});
+
+test('sprites: poster painter draws a real frame up the wall', () => {
+  return run(`
+    const orig = PixBuf.prototype.toCanvas;
+    window.__last = null;
+    PixBuf.prototype.toCanvas = function () { window.__last = { w: this.w, h: this.h, buf: this.buf }; return orig.call(this); };
+    SpriteAtlas.cache.delete('poster|0|default|0');
+    const spr = SpriteAtlas.get('poster', 0, 'default', 0);
+    PixBuf.prototype.toCanvas = orig;
+    const px = window.__last;
+    let n = 0, minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
+    for (let y = 0; y < px.h; y++) for (let x = 0; x < px.w; x++) {
+      if (!px.buf[y * px.w + x]) continue;
+      n++;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+    }
+    const cy = spr.ay, ax = spr.ax;
+    'canvas=' + px.w + 'x' + px.h + ' pixels=' + n +
+      ' topGap=' + (cy - maxY) + ' bottomOfFrame=' + (cy - maxY) + ' anchor=' + ax + ',' + cy +
+      ' hangsAboveAnchor=' + (maxY < cy - 40) + ' withinCanvas=' + (minY >= 0 && maxY < px.h && minX >= 0 && maxX < px.w);
+  `);
+});
+
+test('sprites: every furniture definition has a painter', () => {
+  return run(`
+    const missing = [];
+    for (const type in FURN) {
+      if (type === '__unknown') continue;
+      if (typeof SpriteAtlas.DRAW[type] !== 'function') missing.push(type);
+    }
+    const badDefs = [];
+    for (const type in FURN) {
+      const d = FURN[type];
+      if (d.fw < 1 || d.fh < 1 || d.h < 1) badDefs.push(type + ':' + d.h);
+      if (d.mount === 'wall' && d.surface) badDefs.push(type + ':wall+surface');
+      if (d.stack && d.solid) badDefs.push(type + ':stack+solid');
+    }
+    'missingPainters=' + (missing.length ? missing.join(',') : 'none') +
+      ' badDefs=' + (badDefs.length ? badDefs.join(',') : 'none') + ' types=' + Object.keys(FURN).length;
+  `);
+});
+
+test('save resilience: unknown/malformed entries do not break the room', () => {
+  return run(`
+    const bad = { v: 3, t: 1, nextId: 4, room: { objects: [
+      { id: 'x1', type: 'ghostChair', x: 3, y: 3, rot: 0, state: 0 },
+      { id: 'x2', type: 'desk', x: 4, y: 4, rot: 9, state: 99 },
+      { id: 'x3', type: 'mug', x: 4, y: 4, rot: 0, state: 0, on: 'nope' },
+      { id: 'x4', type: 'sofa', x: 40, y: 40, rot: 0, state: 0 },
+      null,
+      { id: 'x5' } ] },
+      npc: { tileX: 99, tileY: -5, dir: 'Q' },
+      mind: { needs: { energy: 'abc', caffeine: 2 }, stage: 9 },
+      relationship: { friendship: 'x', irritation: -4 } };
+    localStorage.setItem(SaveSystem.KEY, JSON.stringify(bad));
+    const ok = SaveSystem.load();
+    const types = GridWorld.objects.map(o => o.type).join(',');
+    const x2 = GridWorld.get('x2');
+    const x3 = GridWorld.get('x3');
+    let drawFails = 0;
+    try { window.__t += 16; App.loop(window.__t); } catch (e) { drawFails++; }
+    'ok=' + ok + ' objs=' + GridWorld.objects.length + ' types=[' + types + ']' +
+      ' rotClamped=' + (x2 && x2.rot <= 3) + ' stateClamped=' + (x2 && x2.state <= 1) +
+      ' orphanDetached=' + (x3 && x3.on === null) + ' npcInBounds=' +
+      (NPCAgent.tileX >= 0 && NPCAgent.tileX < ROOM_W && NPCAgent.tileY >= 0 && NPCAgent.tileY < ROOM_H) +
+      ' stage=' + MemorySystem.stage + ' friendship=' + MemorySystem.relationship.friendship.toFixed(2) +
+      ' frameErrors=' + drawFails;
+  `);
+});
+
+/* ---- STACKING ON FURNITURE (real drop workflow) -------------------------
+   These drive the same entry points the browser uses: spawn() from the drawer,
+   onMove() to track the cursor, onDown() to drop. The aim point is the painted
+   silhouette of the furniture (what a player actually clicks), never an
+   internal tile coordinate.                                                 */
+const freshRoom = `
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    NPCAgent.tileX = 0; NPCAgent.tileY = 10; NPCAgent.fx = 0.5; NPCAgent.fy = 10.5;
+    NPCAgent.path.length = 0; NPCAgent.job = null;
+    InteractionController.setMode('decorate'); InteractionController.reset();
+  `;
+const aimAtSrc = `
+    const aimAt = (id, frac) => {
+      const e = Renderer.hit.find(x => x && x.o && x.o.id === id);
+      if (!e) throw new Error('not drawn: ' + id);
+      return Renderer.toScreen(e.wx + e.w / 2, e.wy + e.h * (frac === undefined ? 0.5 : frac));
+    };
+  `;
+const COMBOS = [
+  ['mug', 'sofa'], ['mug', 'coffeeTable'], ['mug', 'chair'],
+  ['laptop', 'sofa'], ['laptop', 'coffeeTable'], ['laptop', 'chair']
+];
+for (const [item, furn] of COMBOS) {
+  test('stack drop ' + item + ' on ' + furn + ' (drawer -> click)', () => run(`
+    ${freshRoom}
+    const host = GridWorld.add('${furn}', 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const aim = aimAt(host.id);
+    InteractionController.spawn('${item}');
+    InteractionController.onMove(aim.x, aim.y);
+    const gValid = InteractionController.ghost.valid;
+    const gOnTarget = InteractionController.ghost.surfaceId === host.id;
+    const gLift = InteractionController.ghost.z || 0;
+    InteractionController.onDown(aim.x, aim.y, {});
+    const it = GridWorld.findAll('${item}').pop();
+    const parent = it ? it.on : null;
+    const fp = GridWorld.footprint(host);
+    const inside = !!it && it.x >= host.x && it.y >= host.y &&
+      it.x < host.x + fp.w && it.y < host.y + fp.h;
+    const pass = !!it && parent === host.id && inside && gValid && gOnTarget && gLift > 0;
+    if (!pass) throw new Error('aim=' + Math.round(aim.x) + ',' + Math.round(aim.y) +
+      ' ghostValid=' + gValid + ' ghostOnTarget=' + gOnTarget + ' lift=' + gLift +
+      ' parent=' + parent + ' want=' + host.id + ' tile=' + (it ? it.x + ',' + it.y : '-') +
+      ' inside=' + inside + ' => FAIL');
+    'PASS parent=' + parent + ' tile=' + it.x + ',' + it.y + ' lift=' + gLift +
+      ' aim=' + Math.round(aim.x) + ',' + Math.round(aim.y);
+  `));
+}
+
+test('stack(surface defs) explicit supportsObjects flag + surfH, props never advertise one', () => {
+  return run(`
+    const want = ['sofa','armchair','bed','coffeeTable','desk','chair','stool','sideTable',
+                  'coffeeStation','credenza','stove','diningTable'];
+    const bad = [], props = [];
+    for (const t of want) {
+      const d = FURN[t];
+      if (!d) { bad.push(t + ':missing'); continue; }
+      if (d.supportsObjects !== true) bad.push(t + ':noFlag');
+      if (!(d.surfH > 0)) bad.push(t + ':noSurfH');
+      props.push(t + '=' + d.surfH);
+    }
+    const notSurf = ['mug','laptop','plantFern','floorLamp'].filter(t => FURN[t] && FURN[t].supportsObjects);
+    const stackers = Object.keys(FURN).filter(t => FURN[t].stack);
+    const solidStackers = stackers.filter(t => FURN[t].solid);
+    if (bad.length || notSurf.length || solidStackers.length) throw new Error(
+      'bad=[' + bad.join(',') + '] propFlagged=[' + notSurf.join(',') + '] solidStackers=[' + solidStackers.join(',') + ']');
+    'surfaces=[' + props.join(' ') + '] stackers=' + stackers.length;
+  `);
+});
+
+test('stack(drag) drag a loose mug onto a sofa with the pointer', () => {
+  return run(`
+    ${freshRoom}
+    const sofa = GridWorld.add('sofa', 4, 4, 0);
+    const mug = GridWorld.add('mug', 9, 9, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const from = aimAt(mug.id, 0.62);
+    const to = aimAt(sofa.id);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => mug;
+    InteractionController.onDown(from.x, from.y, {});
+    const grabbed = !!InteractionController.drag && InteractionController.drag.id === mug.id;
+    InteractionController.onMove(to.x, to.y);
+    const ghostOk = InteractionController.ghost.valid && InteractionController.ghost.surfaceId === sofa.id;
+    InteractionController.onUp(to.x, to.y);
+    InteractionController.pick = realPick;
+    const attached = mug.on === sofa.id;
+    const fp = GridWorld.footprint(sofa);
+    const inside = mug.x >= sofa.x && mug.y >= sofa.y && mug.x < sofa.x + fp.w && mug.y < sofa.y + fp.h;
+    if (!(grabbed && ghostOk && attached && inside)) throw new Error(
+      'grabbed=' + grabbed + ' ghostOk=' + ghostOk + ' parent=' + mug.on + ' want=' + sofa.id +
+      ' tile=' + mug.x + ',' + mug.y + ' inside=' + inside);
+    'PASS parent=' + mug.on + ' tile=' + mug.x + ',' + mug.y;
+  `);
+});
+
+test('stack(drag) dragging a stacked mug back to the floor detaches it', () => {
+  return run(`
+    ${freshRoom}
+    const table = GridWorld.add('coffeeTable', 3, 3, 0);
+    const mug = GridWorld.add('mug', 4, 3, 0, { on: table.id, ox: 1, oy: 0 });
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const from = aimAt(mug.id, 0.62);
+    const free = IsoEngine.gridToScreen(9.5, 9.5, 0);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => mug;
+    InteractionController.onDown(from.x, from.y, {});
+    InteractionController.onMove(free.x, free.y);
+    const noSurface = InteractionController.ghost.surfaceId === null;
+    InteractionController.onUp(free.x, free.y);
+    InteractionController.pick = realPick;
+    if (mug.on !== null) throw new Error('still attached to ' + mug.on + ' at ' + mug.x + ',' + mug.y +
+      ' ghostHadNoSurface=' + noSurface);
+    'PASS detached tile=' + mug.x + ',' + mug.y + ' ghostHadNoSurface=' + noSurface;
+  `);
+});
+
+test('stack(move/rotate) both children ride along and stay welded through quarter turns', () => {
+  return run(`
+    ${freshRoom}
+    const cred = GridWorld.add('credenza', 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    const drops = [];
+    for (const [item, frac] of [['mug', 0.42], ['laptop', 0.58]]) {
+      const e = Renderer.hit.find(x => x && x.o && x.o.id === cred.id);
+      const aim = Renderer.toScreen(e.wx + e.w * frac, e.wy + e.h * 0.5);
+      InteractionController.spawn(item);
+      InteractionController.onDown(aim.x, aim.y, {});
+      const it = GridWorld.findAll(item).pop();
+      drops.push(item + '>' + it.on + '@' + it.ox + ',' + it.oy);
+    }
+    const kids = GridWorld.allChildren(cred);
+    const start = kids.map(o => o.x + ',' + o.y).join(' ');
+    InteractionController.select(cred.id);
+    GridWorld.move(cred, 6, 6, 0); GridWorld.attach(cred); InteractionController.settle();
+    const moved = kids.map(o => o.x + ',' + o.y).join(' ');
+    InteractionController.rotate(1);
+    const fp = GridWorld.footprint(cred);
+    const inside = kids.every(o => o.x >= cred.x && o.y >= cred.y && o.x < cred.x + fp.w && o.y < cred.y + fp.h);
+    const stayed = kids.every(o => o.on === cred.id);
+    const uniq = new Set(kids.map(o => o.x + ',' + o.y)).size === kids.length;
+    const rotated = kids.map(o => o.x + ',' + o.y + '@' + o.ox + ',' + o.oy).join(' ');
+    InteractionController.rotate(3);
+    const roundTrip = kids.map(o => o.x + ',' + o.y).join(' ') === moved;
+    window.__t += 16; App.loop(window.__t);
+    const drawn = kids.every(o => Renderer.hit.some(h => h.o && h.o.id === o.id));
+    if (!(kids.length === 2 && inside && stayed && uniq && roundTrip && drawn)) throw new Error(
+      'kids=' + kids.length + ' drops=[' + drops.join(' ') + '] start=' + start + ' moved=' + moved +
+      ' rot=' + rotated + ' inside=' + inside + ' stillAttached=' + stayed + ' distinct=' + uniq +
+      ' roundTrip=' + roundTrip + ' drawn=' + drawn);
+    'PASS drops=[' + drops.join(' ') + '] start=' + start + ' moved=' + moved +
+      ' rotated[' + rotated + '] attached=' + stayed + ' roundTrip=' + roundTrip;
+  `);
+});
+
+test('stack(save/load) six stacks survive a save + reload welded to their parent', () => {
+  return run(`
+    ${freshRoom}
+    const hosts = [];
+    for (const [type, x] of [['sofa', 2], ['coffeeTable', 6], ['chair', 8]]) hosts.push(GridWorld.add(type, x, 3, 0));
+    window.__t += 16; App.loop(window.__t);
+    for (const host of hosts) {
+      const e = Renderer.hit.find(x => x && x.o && x.o.id === host.id);
+      for (const [item, frac] of [['mug', 0.4], ['laptop', 0.6]]) {
+        const aim = Renderer.toScreen(e.wx + e.w * frac, e.wy + e.h * 0.5);
+        InteractionController.spawn(item);
+        InteractionController.onDown(aim.x, aim.y, {});
+      }
+    }
+    /* rotate every host before saving: offsets must survive the trip */
+    for (const h of hosts) { GridWorld.move(h, h.x, h.y, 1); GridWorld.attach(h); }
+    const dump = () => GridWorld.objects.filter(o => o.on).map(o =>
+      o.type + '>' + (GridWorld.get(o.on) || { type: 'gone' }).type + '@' + o.ox + ',' + o.oy + '=' + o.x + ',' + o.y);
+    const before = dump();
+    if (!SaveSystem.save()) throw new Error('save failed');
+    const ok = SaveSystem.load();
+    const after = dump();
+    const same = before.length === after.length && before.every((v, i) => v === after[i]);
+    window.__t += 16; App.loop(window.__t);
+    const rendered = GridWorld.objects.filter(o => o.on).every(o => Renderer.hit.some(h => h.o && h.o.id === o.id));
+    if (!(ok && before.length === 6 && same && rendered)) throw new Error(
+      'ok=' + ok + ' count=' + before.length + ' identical=' + same + ' rendered=' + rendered +
+      ' before=[' + before.join(' | ') + '] after=[' + after.join(' | ') + ']');
+    'PASS loaded=' + ok + ' stacks=' + before.length + ' identical=' + same + ' rendered=' + rendered;
+  `);
+});
+
+test('stack(feedback) the ghost lifts onto the surface, reports the target, floors stay flat', () => {
+  return run(`
+    ${freshRoom}
+    const desk = GridWorld.add('desk', 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const aim = aimAt(desk.id);
+    InteractionController.spawn('laptop');
+    InteractionController.onMove(aim.x, aim.y);
+    const g = InteractionController.ghost;
+    const lift = g.z, onTarget = g.surfaceId === desk.id;
+    window.__t += 16; App.loop(window.__t);          /* draws the live ghost */
+    InteractionController.pending = null; g.show = false;
+    const floorAim = IsoEngine.gridToScreen(9.5, 9.5, 0);
+    InteractionController.spawn('laptop');
+    InteractionController.onMove(floorAim.x, floorAim.y);
+    const floorFlat = InteractionController.ghost.surfaceId === null && InteractionController.ghost.z === 0;
+    window.__t += 16; App.loop(window.__t);
+    InteractionController.pending = null; g.show = false;
+    if (!(lift === FURN.desk.surfH && onTarget && floorFlat)) throw new Error(
+      'lift=' + lift + ' want=' + FURN.desk.surfH + ' onTarget=' + onTarget + ' floorFlat=' + floorFlat);
+    'PASS lift=' + lift + ' onTarget=' + onTarget + ' floorFlat=' + floorFlat;
+  `);
+});
+
+test('stack(rotation) drop targeting follows the parent through quarter turns', () => {
+  return run(`
+    ${freshRoom}
+    const sofa = GridWorld.add('sofa', 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const out = [];
+    for (const rot of [0, 1, 2, 3]) {
+      GridWorld.move(sofa, 4, 4, rot); GridWorld.attach(sofa);
+      window.__t += 16; App.loop(window.__t);
+      const fp = GridWorld.footprint(sofa);
+      const aim = aimAt(sofa.id);
+      InteractionController.spawn('mug');
+      InteractionController.onMove(aim.x, aim.y);
+      const hit = InteractionController.ghost.surfaceId === sofa.id;
+      const tile = InteractionController.ghost.x + ',' + InteractionController.ghost.y;
+      InteractionController.onDown(aim.x, aim.y, {});
+      const mug = GridWorld.findAll('mug').pop();
+      const inside = mug && mug.x >= sofa.x && mug.y >= sofa.y &&
+        mug.x < sofa.x + fp.w && mug.y < sofa.y + fp.h;
+      out.push('rot' + rot + ' fp=' + fp.w + 'x' + fp.h + ' hit=' + hit + ' inside=' + inside + ' tile=' + tile);
+      if (!(hit && inside && mug.on === sofa.id)) throw new Error(out.join(' | ') + ' => FAIL');
+      /* tidy up for the next turn */
+      GridWorld.remove(mug);
+    }
+    out.join(' | ');
+  `);
+});
+
+test('stack(invalid) a prop is refused over furniture with no usable surface', () => {
+  return run(`
+    ${freshRoom}
+    const shelf = GridWorld.add('bookshelf', 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const aim = aimAt(shelf.id);
+    InteractionController.spawn('mug');
+    InteractionController.onMove(aim.x, aim.y);
+    const validShown = InteractionController.ghost.valid;
+    const noSurface = InteractionController.ghost.surfaceId === null;
+    const cursor = InteractionController.cursor;
+    const before = GridWorld.findAll('mug').length;
+    InteractionController.onDown(aim.x, aim.y, {});
+    const after = GridWorld.findAll('mug').length;
+    const stillPending = !!InteractionController.pending;
+    InteractionController.cancel();
+    if (!(validShown === false && noSurface && after === before && stillPending && cursor === 'not-allowed')) throw new Error(
+      'valid=' + validShown + ' noSurface=' + noSurface + ' mugsBefore=' + before + ' mugsAfter=' + after +
+      ' pendingKept=' + stillPending + ' cursor=' + cursor);
+    'PASS valid=' + validShown + ' noSurface=' + noSurface + ' refused=' + (after === before) + ' cursor=' + cursor;
+  `);
+});
+
+test('stack(nightstand) the bedside chest supports props like the other surfaces', () => {
+  return run(`
+    ${freshRoom}
+    const bed = GridWorld.add('bed', 2, 2, 0);
+    const ns = GridWorld.add('nightstand', 5, 2, 0);
+    window.__t += 16; App.loop(window.__t);
+    ${aimAtSrc}
+    const aim = aimAt(ns.id);
+    InteractionController.spawn('tableLamp');
+    InteractionController.onMove(aim.x, aim.y);
+    const onTarget = InteractionController.ghost.surfaceId === ns.id;
+    InteractionController.onDown(aim.x, aim.y, {});
+    const lamp = GridWorld.findAll('tableLamp').pop();
+    if (!(onTarget && lamp && lamp.on === ns.id && ns.x === lamp.x && ns.y === lamp.y)) throw new Error(
+      'onTarget=' + onTarget + ' parent=' + (lamp ? lamp.on : 'none') + ' want=' + ns.id +
+      ' tile=' + (lamp ? lamp.x + ',' + lamp.y : '-') + ' ns=' + ns.x + ',' + ns.y);
+    'PASS parent=' + lamp.on + ' tile=' + lamp.x + ',' + lamp.y + ' surfH=' + FURN.nightstand.surfH + ' bedSurface=' + FURN.bed.supportsObjects;
+  `);
+});
+
+/* ---- NPC CLICK CONTRACT: reaction first, pill menu on demand ---------- */
+test('npc click: one tap answers in-world, a second tap opens the pill menu', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    InteractionController.setMode('decorate');
+    InteractionController.enabled = true;
+    InteractionController.reset();
+    InteractionUI.close();
+    InteractionUI.lastTap = -999; InteractionUI.tapCount = 0; InteractionUI.repeat = 0;
+    InteractionUI.lastReactAt = -999; InteractionUI.reaction = null;
+    const counted = InteractionUI.reactionCount;
+    NPCAgent.tileX = 5; NPCAgent.tileY = 5; NPCAgent.fx = 5.5; NPCAgent.fy = 5.5;
+    NPCAgent.path.length = 0; NPCAgent.bubble = ''; NPCAgent.bubbleUntil = 0;
+    window.__t += 16; App.loop(window.__t);
+    const e = Renderer.hit.find(x => x.o && x.o.isNPC);
+    if (!e) throw new Error('npc missing from the hit list');
+    const p = Renderer.toScreen(e.wx + e.w / 2, e.wy + e.h * 0.55);
+    const menu = document.getElementById('npcMenu');
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => NPC_PICK;
+    InteractionController.onDown(p.x, p.y, {});
+    const r = InteractionUI.reaction;
+    const answered = !!r && InteractionUI.reactionCount === counted + 1 && !!r.line && r.kind !== 'remote';
+    const spoke = !!NPCAgent.bubble && NPCAgent.bubbleUntil > SimulationClock.elapsed;
+    const stayedShut = !InteractionUI.isOpen() && !menu.classList.contains('open');
+    /* the room is still live right after the reaction: furniture still selects */
+    const chair = GridWorld.objects.find(o => o.type === 'chair');
+    InteractionController.pick = () => chair;
+    InteractionController.onDown(p.x, p.y, {});
+    InteractionController.onUp(p.x, p.y);
+    const stillLive = InteractionController.selectedId === chair.id;
+    InteractionController.reset();
+    /* second tap inside the 380ms window is the gesture that raises the menu */
+    InteractionController.pick = () => NPC_PICK;
+    InteractionController.onDown(p.x, p.y, {});
+    const openedOnDouble = InteractionUI.isOpen() && menu.classList.contains('open');
+    InteractionUI.act('talk');
+    const bond = document.getElementById('npcBondBar').style.width;
+    const talked = !!(InteractionUI.reaction && InteractionUI.reaction.action === 'talk');
+    InteractionUI.close();
+    const shutAgain = !InteractionUI.isOpen() && !menu.classList.contains('open');
+    InteractionController.pick = realPick;
+    InteractionController.reset();
+    InteractionController.clearHover();
+    if (!(answered && spoke && stayedShut && stillLive && openedOnDouble && talked && shutAgain)) throw new Error(
+      'answered=' + answered + ' spoke=' + spoke + ' stayedShut=' + stayedShut + ' stillLive=' + stillLive +
+      ' openedOnDouble=' + openedOnDouble + ' talked=' + talked + ' shutAgain=' + shutAgain);
+    'PASS kind=' + r.kind + ' line=' + JSON.stringify(String(r.line).slice(0, 32)) +
+      ' menuAfter1=' + !stayedShut + ' menuAfter2=' + openedOnDouble + ' bondBar=' + bond +
+      ' count=' + InteractionUI.reactionCount;
+  `);
+});
+
+test('npc menu: an action walks the relationship and closes cleanly', () => {
+  return run(`
+    SaveSystem.resetAll(false);
+    InteractionUI.lastTap = -999; InteractionUI.tapCount = 0;
+    const rel = MemorySystem.relationship;
+    rel.friendship = 0.5; rel.irritation = 0.4; rel.trust = 0.5;
+    const opened = InteractionUI.open();
+    const before = { f: rel.friendship, i: rel.irritation };
+    const ap = InteractionUI.act('apologize');
+    const afterApology = { f: rel.friendship, i: rel.irritation };
+    const pr = InteractionUI.act('prank');
+    const afterPrank = { f: rel.friendship, i: rel.irritation };
+    const propsBefore = GridWorld.objects.length;
+    const gift = InteractionUI.act('gift');
+    const propsAfter = GridWorld.objects.length;
+    const giftThere = !!(gift && gift.gift && GridWorld.get(gift.gift));
+    InteractionUI.act('close');
+    const closed = !InteractionUI.isOpen() &&
+      !document.getElementById('npcMenu').classList.contains('open');
+    const ok = opened && ap && pr && gift &&
+      afterApology.i < before.i && afterApology.f >= before.f &&
+      afterPrank.i > afterApology.i && propsAfter === propsBefore + 1 && giftThere && closed;
+    if (!ok) throw new Error('opened=' + opened + ' apology=' + JSON.stringify(afterApology) +
+      ' prank=' + JSON.stringify(afterPrank) + ' props=' + propsBefore + '->' + propsAfter +
+      ' giftPlaced=' + giftThere + ' closed=' + closed);
+    'PASS apology=' + afterApology.i.toFixed(2) + ' prank=' + afterPrank.i.toFixed(2) +
+      ' props=' + propsBefore + '->' + propsAfter + ' gift=' + (gift && gift.gift) +
+      ' line=' + JSON.stringify(String(InteractionUI.reaction.line).slice(0, 28));
+  `);
+});
+
+test('avatars: every player look paints, and PixelText stays a 3x5 font', () => {
+  return run(`
+    const looks = [];
+    for (let i = 0; i < PLAYER_LOOKS.length; i++) {
+      const lk = playerLook(i);
+      const spr = PlayerSprite.get(lk, 'S', 0, 'idle', 'neutral');
+      const tall = spr.canvas && spr.canvas.height >= 50 && spr.ax > 0 && spr.ay > 0;
+      looks.push(lk.key + (tall ? '' : ':bad'));
+      if (!tall) throw new Error('look ' + i + ' did not paint: ' + JSON.stringify(spr));
+    }
+    /* the same look must cache, and a different look must not collide */
+    const a = PlayerSprite.get(playerLook(0), 'S', 0, 'idle', 'neutral');
+    const b = PlayerSprite.get(playerLook(1), 'S', 0, 'idle', 'neutral');
+    const distinct = a !== b || PLAYER_LOOKS.length < 2;
+    const same = PlayerSprite.get(playerLook(0), 'S', 0, 'idle', 'neutral') === a;
+    const tag = PixelText.get('VISITOR', U32.cream);
+    const glyphOk = tag.h === 5 && tag.w === Math.max(1, 7 * 4 - 1);
+    const warm = NpcReaction.pick({ rel: { friendship: 0.9, irritation: 0 }, activity: 'idle' }).kind === 'warm';
+    const busy = NpcReaction.pick({ rel: { friendship: 0.5, irritation: 0.1 }, activity: 'cook' }).kind === 'busy';
+    const grumpy = NpcReaction.pick({ rel: { friendship: 0.2, irritation: 0.9 }, activity: 'idle' }).kind === 'standoff';
+    if (!(distinct && same && glyphOk && warm && busy && grumpy)) throw new Error(
+      'distinct=' + distinct + ' cached=' + same + ' glyph=' + tag.w + 'x' + tag.h +
+      ' warm=' + warm + ' busy=' + busy + ' grumpy=' + grumpy);
+    'PASS looks=[' + looks.join(' ') + '] tag=' + tag.w + 'x' + tag.h +
+      ' cached=' + same + ' warm=' + warm + ' busy=' + busy + ' standoff=' + grumpy;
+  `);
+});
+
+/* ---- MULTIPLAYER over the loopback broker ----------------------------
+   The harness has no DOM peers, so `forceLoopback` keeps the exact same
+   wire protocol in-process: every freshClient() below is a real peer with
+   its own room state, and the host relays for the guests.              */
+const mpClient = `
+    const freshClient = (nm) => Object.assign({}, Multiplayer, {
+      active: false, mode: '', room: '', selfId: '', net: null, player: null, hostId: '',
+      visitors: new Map(), sidToVisitor: new Map(), selected: null,
+      held: new Set(), holdT: 0, netTick: 0, forceLoopback: true, applyingRemote: 0,
+      _peerPromise: null, panelOpen: false, _announced: false, _lastPosKey: '',
+      stats: { sent: 0, got: 0, applied: 0 }, name: nm
+    });
+    SaveSystem.resetAll(false);
+    InteractionController.setMode('decorate');
+    InteractionController.enabled = true;
+    InteractionController.reset();
+    Multiplayer.forceLoopback = true; Multiplayer.name = 'YOU';
+  `;
+
+test('mp loopback: room code, presence and a walkable avatar', () => {
+  return run(`
+    ${mpClient}
+    /* joining a code nobody hosts must not leave a half-open room behind */
+    const lone = freshClient('LONE');
+    lone.start('join', 'NOPE');
+    const noRoomIsClean = !lone.active && lone.net === null;
+    /* a code already in use rolls a fresh one instead of failing outright */
+    const first = freshClient('FIRST');
+    const second = freshClient('SECOND');
+    first.start('host', 'DUP1');
+    second.start('host', 'DUP1');
+    const rolled = first.active && second.active && first.room === 'DUP1' &&
+      second.room !== 'DUP1' && second.room.length === 4;
+    first.leave(); second.leave();
+    const G1 = freshClient('GUEST1');
+    const G2 = freshClient('GUEST2');
+    Multiplayer.start('host', 'SMK1');
+    G1.start('join', 'SMK1');
+    G2.start('join', 'SMK1');
+    const hostUp = Multiplayer.active && Multiplayer.mode === 'host' &&
+      Multiplayer.net.kind === 'loopback' && !!Multiplayer.player;
+    const guestsUp = G1.active && G2.active && G1.mode === 'join' && G2.mode === 'join' &&
+      G1.room === 'SMK1' && G2.room === 'SMK1' && G1.net.kind === 'loopback';
+    if (!hostUp || !guestsUp) throw new Error('room did not open: host=' + hostUp + ' guests=' + guestsUp);
+    const counts = [Multiplayer.visitors.size, G1.visitors.size, G2.visitors.size].join('/');
+    const names = Array.from(Multiplayer.visitors.values()).map(v => v.name).sort().join(',');
+    const presence = counts === '2/2/2' && names === 'GUEST1,GUEST2' &&
+      G2.visitors.has(Multiplayer.selfId) && G2.visitors.has(G1.selfId);
+    const pill = document.getElementById('mpLabel').textContent;
+    const code = document.getElementById('mpCode').textContent;
+    const note = document.getElementById('mpNote').innerHTML;
+    const shown = pill.indexOf('SMK1') >= 0 && code === 'SMK1' && note.indexOf('locally') >= 0;
+    window.__t += 16; App.loop(window.__t);
+    const drawn = Renderer.hit.filter(x => x.o && x.o.isVisitor).length;
+    /* your avatar walks to a tile and the move reaches both guests */
+    const hp = Multiplayer.player;
+    const fromX = hp.fx, fromY = hp.fy;
+    const grid = GridWorld.solidGrid();
+    let dest = null;
+    for (let y = 0; y < ROOM_H && !dest; y++) for (let x = 0; x < ROOM_W; x++) {
+      if (grid[y * ROOM_W + x]) continue;
+      if (Math.hypot(x - hp.tileX, y - hp.tileY) < 2) continue;
+      if (Pathfinder.find(hp.tileX, hp.tileY, x, y, grid, 900)) { dest = { x, y }; break; }
+    }
+    if (!dest) throw new Error('no walkable target in the room');
+    const walked = Multiplayer.goTo(dest.x, dest.y) && hp.path.length > 0;
+    for (let i = 0; i < 30; i++) Multiplayer.frame(0.05);
+    const moved = Math.hypot(hp.fx - fromX, hp.fy - fromY) > 0.2;
+    const hv1 = G1.visitors.get(Multiplayer.selfId);
+    const hv2 = G2.visitors.get(Multiplayer.selfId);
+    const synced = !!hv1 && !!hv2 &&
+      (Math.abs(hv1.tx - fromX) > 0.01 || Math.abs(hv1.ty - fromY) > 0.01) &&
+      Math.abs(hv2.tx - hv1.tx) < 0.02 && Math.abs(hv2.ty - hv1.ty) < 0.02;
+    for (let i = 0; i < 12; i++) { G1.tickVisitors(0.05); G2.tickVisitors(0.05); }
+    const glided = Math.hypot(hv1.fx - fromX, hv1.fy - fromY) > 0.05;
+    /* clicking bare floor walks you there instead of clearing a selection */
+    const backWX = Math.floor(fromX) + 0.5, backWY = Math.floor(fromY) + 0.5;
+    const backPt = IsoEngine.gridToScreen(backWX, backWY, 0);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => null;
+    hp.path = [];
+    InteractionController.onDown(backPt.x, backPt.y, {});
+    InteractionController.pick = realPick;
+    const lastStep = hp.path.length ? hp.path[hp.path.length - 1] : null;
+    const solid = GridWorld.solidGrid();
+    const freeAt = !!lastStep && !solid[Math.floor(lastStep.y) * ROOM_W + Math.floor(lastStep.x)];
+    const nearHit = !!lastStep && Math.hypot(lastStep.x - backWX, lastStep.y - backWY) < 1.6;
+    const nothingSelected = !InteractionController.selected() && !InteractionController.selectedId;
+    const clickedWalk = !!lastStep && freeAt && nearHit && nothingSelected;
+    Multiplayer.leave();
+    if (!(presence && shown && drawn === 2 && walked && moved && synced && glided &&
+      clickedWalk && noRoomIsClean && rolled)) throw new Error(
+      'counts=' + counts + ' names=[' + names + '] pill=' + pill + ' code=' + code +
+      ' noteLocally=' + (note.indexOf('locally') >= 0) + ' drawn=' + drawn + ' walked=' + walked +
+      ' moved=' + moved + ' synced=' + synced + ' glided=' + glided + ' noRoomIsClean=' + noRoomIsClean +
+      ' clickedWalk=' + clickedWalk + ' lastStep=' + JSON.stringify(lastStep) +
+      ' back=' + backWX + ',' + backWY + ' pathLen=' + hp.path.length +
+      ' freeAt=' + freeAt + ' nearHit=' + nearHit + ' noneSel=' + nothingSelected +
+      ' rolled=' + rolled);
+    'PASS counts=' + counts + ' names=[' + names + '] pill=' + pill + ' drawn=' + drawn +
+      ' walkedTo=' + dest.x + ',' + dest.y + ' hostAt=' + hp.fx.toFixed(2) + ',' + hp.fy.toFixed(2) +
+      ' guestSaw=' + hv1.tx.toFixed(2) + ',' + hv1.ty.toFixed(2) + ' badCode=' + (noRoomIsClean ? 'clean' : 'stuck');
+  `);
+});
+
+test('mp loopback: emotes, chat, npc + furniture sync, visitor bar, leaving', () => {
+  return run(`
+    ${mpClient}
+    const G1 = freshClient('GUEST1');
+    const G2 = freshClient('GUEST2');
+    Multiplayer.start('host', 'SMK2');
+    G1.start('join', 'SMK2');
+    G2.start('join', 'SMK2');
+    const pillOn = document.getElementById('mpPill').classList.contains('on');
+    const hv1 = G1.visitors.get(Multiplayer.selfId);
+    const hv2 = G2.visitors.get(Multiplayer.selfId);
+    if (!hv1 || !hv2) throw new Error('guests never saw the host avatar');
+    Multiplayer.emote('heart');
+    const emoteOk = hv1.emote === 'heart' && hv2.emote === 'heart';
+    Multiplayer.say('come see the plant');
+    const chatOk = hv1.bubble === 'come see the plant' && hv2.bubble === 'come see the plant';
+    /* guest -> host -> other guest: the host is the relay */
+    const gv1 = Multiplayer.visitors.get(G1.selfId);
+    const g1AtG2 = G2.visitors.get(G1.selfId);
+    G1.say('hello from guest one');
+    const relayed = !!gv1 && gv1.bubble === 'hello from guest one' &&
+      !!g1AtG2 && g1AtG2.bubble === 'hello from guest one';
+    /* the roommate's answer is shared too, whoever tapped her */
+    NPCAgent.bubble = ''; NPCAgent.bubbleUntil = 0;
+    InteractionUI.reaction = null;
+    const gotG2 = G2.stats.got;
+    G1.broadcastNPC({ kind: 'warm', emote: 'heart', line: 'guest says hi' });
+    const npcShared = NPCAgent.bubble === 'guest says hi' &&
+      !!InteractionUI.reaction && InteractionUI.reaction.kind === 'warm' && G2.stats.got > gotG2;
+    /* furniture edits travel, and a replayed remote edit never bounces back */
+    const seenBefore = G1.stats.got + G2.stats.got;
+    const stool = GridWorld.add('stool', 2, 9, 0);
+    InteractionController.register('spawn', stool);
+    const furnSent = (G1.stats.got + G2.stats.got) > seenBefore && !!GridWorld.get(stool.id);
+    Multiplayer.applyingRemote = 1;
+    const held = G1.stats.got + G2.stats.got;
+    InteractionController.register('move', stool);
+    Multiplayer.applyingRemote = 0;
+    const noEcho = (G1.stats.got + G2.stats.got) === held;
+    GridWorld.remove(stool);
+    InteractionController.register('remove', stool);
+    /* clicking a visitor raises their bar; the verbs talk over the room */
+    window.__t += 16; App.loop(window.__t);
+    const ve = Renderer.hit.find(x => x.o && x.o.isVisitor);
+    if (!ve) throw new Error('visitor never reached the hit list');
+    const vp = Renderer.toScreen(ve.wx + ve.w / 2, ve.wy + ve.h * 0.55);
+    const bar = document.getElementById('visitorBar');
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => ve.o;
+    InteractionController.onDown(vp.x, vp.y, {});
+    InteractionController.pick = realPick;
+    const picked = !!Multiplayer.selected && bar.classList.contains('open');
+    const who = document.getElementById('visitorWho').textContent;
+    const waved = Multiplayer.visitorAction('wave') === true && Multiplayer.player.emote === 'wave';
+    Multiplayer.visitorAction('chat');
+    Multiplayer.visitorAction('highfive');
+    const hi5Shared = hv1.emote === 'hi5' && hv2.emote === 'hi5';
+    const shut = Multiplayer.visitorAction('close') === true && !Multiplayer.selected &&
+      !bar.classList.contains('open');
+    /* a guest leaving is one visitor gone; the host leaving ends the room */
+    G1.leave();
+    const oneLeft = Multiplayer.visitors.size === 1 && !G1.active;
+    Multiplayer.leave();
+    const ended = !Multiplayer.active && !G2.active && Multiplayer.visitors.size === 0 &&
+      document.getElementById('mpLabel').textContent === 'MULTIPLAYER' &&
+      !document.getElementById('mpPill').classList.contains('on');
+    if (!(pillOn && emoteOk && chatOk && relayed && npcShared && furnSent && noEcho && picked &&
+      who === 'GUEST1' && waved && hi5Shared && shut && oneLeft && ended)) throw new Error(
+      'pillOn=' + pillOn + ' emote=' + emoteOk + ' chat=' + chatOk + ' relay=' + relayed +
+      ' npc=' + npcShared + ' furn=' + furnSent + ' noEcho=' + noEcho + ' picked=' + picked +
+      ' who=' + who + ' waved=' + waved + ' hi5=' + hi5Shared + ' shut=' + shut +
+      ' oneLeft=' + oneLeft + ' ended=' + ended);
+    'PASS sent=' + Multiplayer.stats.sent + ' got=' + (G1.stats.got + G2.stats.got) +
+      ' visitor=' + who + ' npcLine=' + JSON.stringify(String(NPCAgent.bubble).slice(0, 24)) +
+      ' hi5=' + hi5Shared + ' relay=' + relayed;
+  `);
+});
+
+test('mp customization: 12-char name, outfit cycle and a clickable roster', () => {
+  return run(`
+    ${mpClient}
+    const G = freshClient('GUEST9');
+    Multiplayer.start('host', 'LOOK');
+    G.start('join', 'LOOK');
+    /* the name is capped at 12 for the pixel nametag and saved for next time */
+    const named = Multiplayer.setName('nela the great');
+    const long = Multiplayer.setName('abcdefghijklmnop');
+    const trim = Multiplayer.setName('   ');
+    Multiplayer.setName('nela the great');
+    const namedOk = named === 'NELA THE GRE' && long === 'ABCDEFGHIJKL' && trim === 'YOU';
+    const stored = JSON.parse(localStorage.getItem(MP_PREFS_KEY) || '{}');
+    const persisted = stored.name === 'NELA THE GRE' && stored.look === Multiplayer.lookIndex;
+    /* the peer rebuilds the nametag from the broadcast, not from a snapshot */
+    const hv = G.visitors.get(Multiplayer.selfId);
+    if (!hv) throw new Error('the guest never saw the host avatar');
+    const seenName = hv.name === 'NELA THE GRE';
+    const before = Multiplayer.lookIndex;
+    const after = Multiplayer.cycleLook(1);
+    const wrapped = Multiplayer.cycleLook(-1);
+    const lookOk = after === (before + 1) % MP_LOOKS && wrapped === before &&
+      Multiplayer.player.lookIndex === before && hv.lookIndex === before;
+    const preview = Multiplayer.drawPreview() === true;
+    Multiplayer.updatePanel();          /* the panel belongs to whoever drew last */
+    const tag = document.getElementById('mpLookTag').textContent === 'LOOK ' + (before + 1);
+    const panelName = document.getElementById('mpName').value === 'NELA THE GRE';
+    /* roster rows carry the visitor id so a click can find them again */
+    Multiplayer.updateList();
+    const roster = document.getElementById('mpList').innerHTML;
+    const rows = roster.indexOf('data-visitor-id="' + G.selfId + '"') >= 0 &&
+      roster.indexOf('data-visitor-wave="' + G.selfId + '"') >= 0 && roster.indexOf('GUEST9') >= 0;
+    const cam0 = { x: IsoEngine.cam.x, y: IsoEngine.cam.y };
+    const gv = Multiplayer.visitors.get(G.selfId);
+    gv.fx = 1.5; gv.fy = 1.5;
+    const focused = Multiplayer.focusVisitor(G.selfId) === true &&
+      !!Multiplayer.selected && Multiplayer.selected.id === G.selfId &&
+      document.getElementById('visitorBar').classList.contains('open') && !!Multiplayer.camPan;
+    for (let i = 0; i < 14; i++) Multiplayer.frame(0.05);
+    const panned = Math.abs(IsoEngine.cam.x - cam0.x) > 0.5 || Math.abs(IsoEngine.cam.y - cam0.y) > 0.5;
+    const camEnd = { x: IsoEngine.cam.x, y: IsoEngine.cam.y };
+    const glideDone = Multiplayer.camPan === null;
+    IsoEngine.cam.x = cam0.x; IsoEngine.cam.y = cam0.y;
+    /* a fresh load reads the same preferences back */
+    const reload = freshClient('RELOAD');
+    reload.loadPrefs();
+    const restored = reload.name === 'NELA THE GRE' && reload.lookIndex === before;
+    Multiplayer.visitorAction('close');
+    Multiplayer.leave(); G.leave();
+    if (!(namedOk && persisted && seenName && lookOk && preview && tag && panelName && rows &&
+      focused && panned && glideDone && restored)) throw new Error(
+      'named=' + namedOk + ' [' + named + '|' + long + '|' + trim + '] persisted=' + persisted +
+      ' seen=' + seenName + ' look=' + lookOk + ' preview=' + preview + ' tag=' + tag +
+      ' panel=' + panelName + ' rows=' + rows + ' focused=' + focused + ' panned=' + panned +
+      ' glide=' + glideDone + ' restored=' + restored);
+    'PASS name=' + named + ' looks=' + MP_LOOKS + ' cycled=' + before + '->' + after +
+      ' cam=' + Math.round(cam0.x) + ',' + Math.round(cam0.y) + '->' +
+      Math.round(camEnd.x) + ',' + Math.round(camEnd.y) + ' rows=' + rows;
+  `);
+});
+
+/* ---- NEW TESTS ---- */
+test('mp timeout: hung signalling fails at 8s with a plain-language toast', () => {
+  return run(`
+    ${mpClient}
+    /* a Peer that never opens is exactly what a strict tracker blocker does */
+    let destroyed = 0, lastOpts = null;
+    function FakePeer(id, opts) { this.id = id; this.opts = opts; lastOpts = opts; this.open = false; }
+    FakePeer.prototype.on = function () { return this; };
+    FakePeer.prototype.connect = function () { return { on: function () {}, open: false, peer: 'x' }; };
+    FakePeer.prototype.reconnect = function () {};
+    FakePeer.prototype.destroy = function () { destroyed++; };
+    window.Peer = FakePeer;
+    const T = freshClient('TIMER');
+    T.forceLoopback = false;
+    const started = T._startWith(createPeerNet(), 'host', 'W8TO');
+    /* the transport really carries the redundant STUN list into PeerJS */
+    const urls = (lastOpts && lastOpts.config && lastOpts.config.iceServers || [])
+      .map(s => Array.isArray(s.urls) ? s.urls.join(' ') : String(s.urls)).join(' ');
+    const ice = urls.indexOf('stun:stun.l.google.com:19302') >= 0 &&
+      urls.indexOf('stun:stun1.l.google.com:19302') >= 0 &&
+      urls.indexOf('stun:global.stun.twilio.com:3478') >= 0;
+    const dot = document.getElementById('mpDot');
+    const badge = document.getElementById('mpCount');
+    const pending = started === true && T.active === true && T.connecting === true &&
+      dot.classList.contains('connecting') && badge.classList.contains('on');
+    /* 7s of frames is inside the budget: nothing is torn down yet */
+    for (let i = 0; i < 14; i++) T.frame(0.5);
+    const patient = T.active === true && T.connecting === true && destroyed === 0;
+    /* 8s trips the timeout: clean teardown, one honest message, no spinner */
+    T.frame(0.5); T.frame(0.5);
+    const cleaned = T.active === false && T.net === null && T.connecting === false &&
+      T.player === null && T.visitors.size === 0;
+    const said = T.lastError === 'timeout' && Toast.last === MP_BLOCKED_HINT &&
+      MP_BLOCKED_HINT.indexOf('check ad/tracker blockers') > 0;
+    const killed = destroyed >= 1;
+    const offline = dot.classList.contains('off') && !dot.classList.contains('connecting') &&
+      !badge.classList.contains('on') &&
+      document.getElementById('mpLabel').textContent === 'MULTIPLAYER';
+    /* a second call cannot resurrect the room or fire a second toast */
+    const sentBefore = T.stats.sent;
+    T.frame(0.5); T.frame(0.5);
+    const quiet = T.active === false && T.stats.sent === sentBefore;
+    delete window.Peer;
+    if (!(ice && pending && patient && cleaned && said && killed && offline && quiet)) throw new Error(
+      'ice=' + ice + ' pending=' + pending + ' patient=' + patient + ' cleaned=' + cleaned +
+      ' said=' + said + ' [' + Toast.last + '] killed=' + killed + ' offline=' + offline +
+      ' quiet=' + quiet + ' urls=' + urls);
+    'PASS budget=' + MP_CONNECT_TIMEOUT_MS + 'ms retries=' + MP_RECONNECT_TRIES +
+      ' destroyed=' + destroyed + ' toast=' + JSON.stringify(Toast.last.slice(0, 34));
+  `);
+});
+
+test('mp snapshot: a late joiner hydrates props, stacking, rotation and clock', () => {
+  return run(`
+    ${mpClient}
+    MemorySystem.relationship = { friendship: 0.5, irritation: 0.04, trust: 0.5 };
+    Multiplayer.name = 'HOSTY';
+    Multiplayer.start('host', 'SNAP');
+    /* something worth syncing: a rotated table, a mug resting on it, a state */
+    const table = GridWorld.add('coffeeTable', 3, 4, 1);
+    const mug = GridWorld.add('mug', 3, 4, 0, { on: table.id });
+    const plant = GridWorld.get(GridWorld.objects.filter(o => o.type === 'plantMonstera')[0].id);
+    if (plant) plant.state = 0;
+    InteractionController.register('spawn', table);
+    InteractionController.register('spawn', mug);
+    if (plant) InteractionController.register('state', plant);
+    SimulationClock.dayMinutes = 20 * 60 + 15;
+    SimulationClock.day = 2;
+    MemorySystem.relationship.friendship = 0.82;
+    MemorySystem.relationship.irritation = 0.31;
+    MemorySystem.needs.energy = 0.21;
+    NPCAgent.tileX = 2; NPCAgent.tileY = 3;
+    NPCAgent.fx = 2.5; NPCAgent.fy = 3.5;
+    const snap = Multiplayer.roomSnapshot();
+    const wire = snap.t === 'room_snapshot' && Array.isArray(snap.objects) &&
+      snap.objects.length === GridWorld.objects.length && typeof snap.at === 'number' &&
+      typeof snap.rel.friendship === 'number' && !!snap.npc && !!snap.host && snap.host.from === Multiplayer.selfId;
+    const wireMug = snap.objects.filter(o => o.id === mug.id)[0];
+    const wireStack = !!wireMug && wireMug.on === table.id && wireMug.ox === (mug.ox | 0) &&
+      wireMug.oy === (mug.oy | 0);
+    /* join AFTER the edits: only a full snapshot can make the rooms match */
+    const G = freshClient('LATE');
+    G.start('join', 'SNAP');
+    const gTable = GridWorld.get(table.id);
+    const gMug = GridWorld.get(mug.id);
+    const count = GridWorld.objects.length === snap.objects.length;
+    const rotated = !!gTable && (gTable.rot | 0) % 4 === 1;
+    const stacked = !!gMug && !!gTable && gMug.on === table.id &&
+      gMug.ox === (mug.ox | 0) && gMug.oy === (mug.oy | 0) && gMug.x === mug.x && gMug.y === mug.y;
+    const states = !plant || GridWorld.get(plant.id).state === 0;
+    const clock = Math.abs(SimulationClock.dayMinutes - (20 * 60 + 15)) < 0.001 && SimulationClock.day === 2;
+    const rel = Math.abs(MemorySystem.relationship.friendship - 0.82) < 0.001 &&
+      Math.abs(MemorySystem.relationship.irritation - 0.31) < 0.001;
+    const mind = Math.abs(MemorySystem.needs.energy - 0.21) < 0.001;
+    const npc = NPCAgent.tileX === 2 && NPCAgent.tileY === 3;
+    const hostSeen = G.visitors.has(Multiplayer.selfId) && G.hostId === Multiplayer.selfId;
+    const alone = G.freeSpot() !== null;
+    const notStuck = !GridWorld.solidGrid()[G.player.tileY * ROOM_W + G.player.tileX];
+    Multiplayer.leave(); G.leave();
+    if (!(wire && wireStack && count && rotated && stacked && states && clock && rel && mind &&
+      npc && hostSeen && alone && notStuck)) throw new Error(
+      'wire=' + wire + ' wireStack=' + wireStack + ' count=' + count + ' rotated=' + rotated +
+      ' stacked=' + stacked + ' states=' + states + ' clock=' + SimulationClock.dayMinutes +
+      ' rel=' + rel + ' mind=' + mind + ' npc=' + npc + ' host=' + hostSeen +
+      ' notStuck=' + notStuck + ' objs=' + GridWorld.objects.length);
+    'PASS objects=' + snap.objects.length + ' rot=' + (gTable.rot | 0) + ' stack=' + gMug.ox + ',' + gMug.oy +
+      ' clock=' + snap.time + ' friend=' + snap.rel.friendship + ' mood=' + snap.npcMood;
+  `);
+});
+
+
+/* ---- reconnect: a silent drop walks back in, then the cap ends the room -- */
+test('mp reconnect: a silent drop retries once, then the cap closes the room', () => {
+  return run(`
+    ${mpClient}
+    const G = freshClient('DROPPED');
+    Multiplayer.start('host', 'RETRY');
+    G.start('join', 'RETRY');
+    const selfId = G.selfId;
+    const live = G.active && G.visitors.size === 1 && Multiplayer.visitors.size === 1;
+    /* the socket dies with no 'bye' — one silent retry with the same identity */
+    Toast.last = '';
+    G.onPeerGone('host');
+    const rejoined = G.active === true && G.room === 'RETRY' && G.selfId === selfId &&
+      G.visitors.size === 1 && G.hostId === Multiplayer.selfId &&
+      G.lastError === 'host link lost' &&
+      G.net && G.net.kind === 'loopback' && Multiplayer.visitors.size === 1;
+    const noGoodbye = Toast.last.indexOf('left the room') < 0;
+    /* now the host is really gone: the retry cannot join, so the UI closes */
+    Multiplayer.leave(true);
+    Toast.last = '';
+    G.onPeerGone('host');
+    const gone = G.active === false && G.net === null && G.connecting === false &&
+      Toast.last.indexOf('Lost room RETRY') === 0 &&
+      document.getElementById('mpLabel').textContent === 'MULTIPLAYER';
+    /* the budget is capped: a guest with no retries left says goodbye */
+    const H = freshClient('CAPPED');
+    Multiplayer.start('host', 'CAP1');
+    H.start('join', 'CAP1');
+    H.reconnects = MP_RECONNECT_TRIES;
+    Toast.last = '';
+    H.onPeerGone('host');
+    const capped = H.active === false && H.net === null &&
+      Toast.last.indexOf('The host left the room.') === 0;
+    /* a real 'bye' is still a goodbye, never a reconnect attempt */
+    const B = freshClient('BYE');
+    Multiplayer.start('host', 'BYE1');
+    B.start('join', 'BYE1');
+    Toast.last = '';
+    Multiplayer.leave();
+    const realBye = B.active === false && B.reconnects === 0 &&
+      B.lastError !== 'host link lost' && Toast.last.indexOf('left the room') >= 0;
+    if (!(live && rejoined && noGoodbye && gone && capped && realBye)) throw new Error(
+      'live=' + live + ' rejoined=' + rejoined + ' noGoodbye=' + noGoodbye + ' gone=' + gone +
+      ' [' + Toast.last + '] capped=' + capped + ' realBye=' + realBye);
+    'PASS retries=' + MP_RECONNECT_TRIES + ' rejoined=' + rejoined + ' gaveUp=clean' +
+      ' byesAreNotDrops=' + realBye;
+  `);
+});
+
+
+console.log(results.join('\n'));
+const fails = results.filter(r => r.startsWith('FAIL'));
+console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
+process.exit(fails.length ? 1 : 0);
+
+

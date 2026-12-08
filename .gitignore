@@ -1,0 +1,5 @@
+# dev leftovers, never served
+index-backup.html
+node_modules/
+*.log
+.DS_Store
