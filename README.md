@@ -70,16 +70,23 @@ with a sound that matches their material (ceramic, soft, metal, wood).
 The turntable is furniture you can flip (select it, press **E**), and it is
 also a second, louder little band. Three records live in `AudioEngine.VINYL_TRACKS`:
 
-| Record | Artist | Tempo | Key | Style |
+| Record | Artist | Tempo | Key | The hook (four bars) |
 |---|---|---|---|---|
-| About You | The 1975 | 96 | D major | `dreamy` — detuned saw pad, swelling chords, vibrato lead |
-| To the Bone | Pamungkas | 78 | F major | `rhodes` — sine + tine felt piano, short attack |
-| Robbers | The 1975 | 99 | E major | `shimmer` — triangle + octave sine, bright arpeggio |
+| About You | The 1975 | 96 | D major | Dmaj7 Bm7 Gmaj7 A6 — "Do you think I have forgotten", `dreamy` (slow swell, warm vibrato) |
+| To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — "I want you to the bone", `rhodes` (felt-piano attack) |
+| Robbers | The 1975 | 99 | E major | E B C#m7 A — the shimmering riff, `shimmer` (bright and quick) |
 
 Nothing is sampled: each track is a lead sheet written in note names
-(`chords[]`, `bass[]`, `lead[] = [[step, note, steps], …]`, eight eighth-notes
-to the bar, 32 steps to the loop) and `AudioEngine.noteHz()` resolves the names
-to Hz once per sheet.
+(`chords[]`, `bass[]`, `lead[] = [[step, note, steps], …]`, two steps to the
+beat, eight eighth-notes to the bar, 32 steps to the hook) and
+`AudioEngine.noteHz()` resolves the names to Hz once per sheet. The `lead`
+rows are the songs' real hooks, transcribed bar by bar with their written
+note lengths — 18 notes for *About You* (the long D held two and a half
+beats across the A6 turnaround), 21 for *To the Bone* (the "to the bone"
+fall home) and 22 for *Robbers* (the riff, then the four-step descent
+A4 G#4 F#4 E4). Every sheet is the same two layers and nothing else: the
+chords on `pad` and the hook on `leadPeak`, 3.25× louder, plus one soft kick
+and the bass root. No arps, no hats, no noise kit competing with the tune.
 
 **The crate picker.** Selecting the deck (or pressing **E** on it) floats a
 small sleeve card above the turntable — the same spot the painted "now playing"
@@ -108,12 +115,21 @@ says a line about *that* record (localized `barks.track.<id>` pools).
 
 The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpass)
 → master` — so the room's mood filter never muffles it. While it spins the
-ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record sits at
-2.4× the room, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out),
-and a looped noise buffer adds surface crackle at 2% of the mix. A cream
-"Now playing: …" card floats above the credenza with three bars that bounce on
-the sequencer's own step; it is world-space, so it follows the turntable through
-moves and rotations, and it vanishes when the needle lifts.
+ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record steps
+forward, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out). The
+mix is two clean layers: the chords are low-passed triangle + sine pads at
+`VINYL_PAD_GAIN` (0.08) and the hook is a chorus-detuned triangle + sine at
+`VINYL_LEAD_GAIN` (0.26) with a gentle attack and a sustained middle, so the
+melody sits 3.25× above the accompaniment and stays crystal clear — and
+`VINYL_LEVEL` (1.3) leaves headroom so the stack never clips into distortion.
+Surface noise is a whisper, not a hiss: one dull, narrow, looped bed
+(900 Hz – 2.6 kHz) at `VINYL_CRACKLE` (0.002 — 90% below the old 0.02) plus a
+single 12 ms micro-pop at `VINYL_POP` (0.008) every `VINYL_POP_EVERY` (7)
+steps, so about five ticks per four-bar hook. No sawtooths anywhere: every
+voice on the record is a triangle or a sine. A cream "Now playing: …" card
+floats above the credenza with three bars that bounce on the sequencer's own
+step; it is world-space, so it follows the turntable through moves and
+rotations, and it vanishes when the needle lifts.
 
 The furniture is the single source of truth: `AudioEngine.syncVinyl()` makes the
 `recordPlayer`'s `state` start or stop the deck, so the player, the roommate's
@@ -221,7 +237,11 @@ en/es/fr/zh), the record player (three needle drops walking the crate, every
 lead sheet resolving to real Hz, the pins a network packet uses, its own
 low-pass bus with the room ducking to ~0.15 and coming back, crackle in and
 out, a full 32-step loop of all three songs against a stub `AudioContext`,
-the deck following the furniture, the packet keeping the crate index, the
+the surface bed capped at a tenth of the old hiss with its band dulled to
+900 Hz – 2.6 kHz, the micro-pops soft, short and sparse, every voice on the
+record a triangle or a sine, each sleeve's four-bar hook checked note for note
+and beat for beat (18/21/22 timed notes over four bars, the lead 3.25× the
+pad), the deck following the furniture, the packet keeping the crate index, the
 card tracking the turntable in four languages and muting never throwing, the
 crate picker pinning the exact sleeve with the room ducked and the needle
 lifting itself after 45 s of frame time and a mid-song switch rewinding the new

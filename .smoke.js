@@ -3384,6 +3384,170 @@ test('vinyl: she draws a random sleeve of her own and the wire carries the side'
 `));
 
 
+/* ---- VINYL: the surface noise is a whisper, not a hiss ----------------- */
+test('vinyl: the surface bed is a whisper and every pop is soft and rare', () => run(`
+  /* a stand-in context that remembers every value a param was ramped to */
+  function fParam(v) {
+    const p = { value: v, hist: [] };
+    p.setValueAtTime = x => { p.value = x; p.hist.push(x); return p; };
+    p.linearRampToValueAtTime = x => { p.value = x; p.hist.push(x); return p; };
+    p.exponentialRampToValueAtTime = x => { p.value = x; p.hist.push(x); return p; };
+    p.setTargetAtTime = x => { p.value = x; p.hist.push(x); return p; };
+    p.cancelScheduledValues = () => p;
+    p.cancelAndHoldAtTime = () => p;
+    return p;
+  }
+  function fNode(kind) {
+    const n = { kind, type: '', buffer: null, loop: false, on: false, startAt: -1, stopAt: -1,
+      connect(t) { n.to = t; return t; }, disconnect() { return n; },
+      start(t) { n.on = true; n.startAt = t || 0; }, stop(t) { n.on = false; n.stopAt = t || 0; } };
+    n.gain = fParam(1); n.frequency = fParam(440); n.detune = fParam(0);
+    n.Q = fParam(1); n.playbackRate = fParam(1); n.pan = fParam(0);
+    return n;
+  }
+  const made = { gain: [], filter: [], bufs: [], oscs: [] };
+  function FakeAC() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.destination = fNode('destination');
+    this.createGain = () => { const n = fNode('gain'); made.gain.push(n); return n; };
+    this.createBiquadFilter = () => { const n = fNode('filter'); made.filter.push(n); return n; };
+    this.createOscillator = () => { const n = fNode('osc'); made.oscs.push(n); return n; };
+    this.createBufferSource = () => { const n = fNode('buf'); made.bufs.push(n); return n; };
+    this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
+      sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+    this.resume = () => {}; this.suspend = () => {};
+  }
+  const peakOf = p => (p && p.hist && p.hist.length) ? Math.max.apply(null, p.hist) : -1;
+  const hadAC = window.AudioContext;
+  const was = { ctx: AudioEngine.ctx, enabled: AudioEngine.enabled, unlocked: AudioEngine.unlocked,
+    on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    pops: AudioEngine.vinylPops, timer: AudioEngine.timer };
+  window.AudioContext = FakeAC;
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.enabled = true; AudioEngine.unlocked = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  const ctx = AudioEngine.init();
+  made.filter.length = 0; made.bufs.length = 0;
+  AudioEngine.setVinyl(true, { trackIndex: 0 });
+  AudioEngine.stopVinylTimer();
+  /* 1. the bed: one looped source at a tenth of the old 0.02 hiss */
+  const bed = AudioEngine.vinylCrackle;
+  const bedGain = (bed && bed.gain && bed.gain.gain) ? bed.gain.gain : null;
+  const bedPeak = peakOf(bedGain);
+  const bedOk = !!ctx && !!bed && !!bed.src && !!bedGain &&
+    AudioEngine.VINYL_CRACKLE > 0 && AudioEngine.VINYL_CRACKLE <= 0.02 &&
+    bedPeak <= 0.02 && bedPeak > 0 &&
+    bedPeak <= 0.02 * 0.1 + 1e-9 &&
+    Math.abs(bedPeak - AudioEngine.VINYL_CRACKLE) < 1e-9 &&
+    Math.abs(bedGain.value - AudioEngine.VINYL_CRACKLE) < 1e-9;
+  /* dull and narrow, not bright wideband static: one HP >= 600, one LP <= 3000 */
+  const hp = made.filter.filter(f => f.type === 'highpass');
+  const lpf = made.filter.filter(f => f.type === 'lowpass');
+  const dull = hp.length === 1 && lpf.length === 1 &&
+    hp[0].frequency.value >= 600 && lpf[0].frequency.value <= 3000 &&
+    made.bufs.length === 1 && made.bufs[0].loop === true;
+  /* 2. the pops: a tick, never a burst — soft, short, and sparse */
+  const popsBefore = AudioEngine.vinylPops | 0;
+  const tr = AudioEngine.resolveTrack(AudioEngine.vinylTrack);
+  const spb = 60 / tr.bpm / 2;
+  const bufsBefore = made.bufs.length;
+  let steps = 0;
+  for (let s = 0; s < AudioEngine.VINYL_STEPS; s++) {
+    if (AudioEngine.vinylStepAt(s, 1 + s * spb, spb)) steps++;
+  }
+  const pops = (AudioEngine.vinylPops | 0) - popsBefore;
+  const popBufs = made.bufs.slice(bufsBefore);
+  const rare = pops >= 1 && pops <= 8 && popBufs.length === pops;
+  const popGain = AudioEngine.VINYL_POP > 0 && AudioEngine.VINYL_POP <= 0.012 &&
+    made.gain.some(g => g.gain.hist.some(v => Math.abs(v - AudioEngine.VINYL_POP) < 1e-9));
+  const shortPops = popBufs.every(b => (b.stopAt - b.startAt) <= 0.2);
+  /* 3. the mix: nothing buzzy — every voice is a triangle or a sine */
+  const oscs = made.oscs.slice();
+  const unbuzzy = oscs.length > 0 && oscs.every(o => o.type === 'triangle' || o.type === 'sine');
+  /* put the silent harness back exactly as it was */
+  AudioEngine.setVinyl(false);
+  AudioEngine.stopVinylTimer();
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.vinylCrackle = null;
+  AudioEngine.enabled = was.enabled; AudioEngine.unlocked = was.unlocked;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.vinylPops = was.pops; AudioEngine.timer = was.timer;
+  window.AudioContext = hadAC;
+  const ok = bedOk && dull && rare && popGain && shortPops && unbuzzy &&
+    steps === AudioEngine.VINYL_STEPS;
+  if (!ok) throw new Error('bed=' + bedOk + '/' + bedPeak + ' dull=' + dull +
+    ' rare=' + rare + '/' + pops + ' pop=' + popGain + ' short=' + shortPops +
+    ' oscs=' + unbuzzy + ' steps=' + steps + ' bufs=' + made.bufs.length);
+  'PASS bed=' + bedPeak + ' (cap 0.02, -' + Math.round((1 - bedPeak / 0.02) * 100) + '%) pops=' +
+    pops + ' per ' + AudioEngine.VINYL_STEPS + ' steps at ' + AudioEngine.VINYL_POP + ' over ' +
+    (popBufs.length ? (popBufs[0].stopAt - popBufs[0].startAt).toFixed(3) : '0') + 's voices=' +
+    oscs.length + ' tri-sine-only=true';
+`));
+
+
+/* ---- VINYL: the hooks — the real melody, four bars, over a quiet pad --- */
+test('vinyl: every sleeve carries its own four-bar hook above a quiet pad', () => run(`
+  /* note for note, what each record is supposed to open with */
+  const spec = {
+    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, last: 'D5',
+      chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'A6'],
+      open: [['F#5', 2], ['E5', 1], ['D5', 2], ['A4', 1], ['B4', 1], ['D5', 1]] },
+    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, last: 'F4',
+      chords: ['Fmaj7', 'C/E', 'Dm7', 'Bbmaj7'],
+      open: [['A4', 1], ['G4', 1], ['F4', 1], ['G4', 1], ['A4', 2], ['C5', 2]] },
+    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, last: 'E4',
+      chords: ['E', 'B', 'C#m7', 'A'],
+      open: [['G#4', 1], ['B4', 1], ['E5', 2], ['D#5', 1], ['B4', 1], ['G#4', 2]] }
+  };
+  const bad = [], rows = [];
+  for (const tr of AudioEngine.VINYL_TRACKS) {
+    const sheet = AudioEngine.resolveTrack(tr);
+    const want = spec[tr.id];
+    if (!want) { bad.push(tr.id + ':unknown'); continue; }
+    const hz = n => AudioEngine.noteHz(n);
+    /* a) the sheet: four named chords, each with real tones and a real root */
+    const chorded = sheet.chords.length === 4 &&
+      want.chords.every((n, i) => sheet.chords[i].name === n) &&
+      sheet.chords.every(c => c.root > 0 && c.tones.length >= 3) &&
+      sheet.bass.length === sheet.chords.length && sheet.bass.every(f => f > 0);
+    /* b) the arrangement is tuned to the record it claims to be */
+    const meta = tr.artist === want.artist && tr.key === want.key && tr.bpm === want.bpm;
+    /* c) the hook: >= 12 timed notes, all four bars, nothing spilling over */
+    const notes = sheet.lead.filter(r => r[1] > 0 && r[2] > 0);
+    const bars = new Set(notes.map(r => Math.floor(r[0] / 8)));
+    const hook = notes.length >= 12 && bars.size === 4 &&
+      sheet.lead.every(r => r[0] >= 0 && r[0] < AudioEngine.VINYL_STEPS) &&
+      sheet.lead.every(r => Math.floor((r[0] + r[2] - 1) / 8) === Math.floor(r[0] / 8)) &&
+      Math.abs(notes[notes.length - 1][1] - hz(want.last)) < 1e-6;
+    /* d) bar one is the recognisable line, note for note and beat for beat */
+    const open = sheet.lead.length >= want.open.length &&
+      sheet.lead.slice(0, want.open.length).every((r, i) =>
+        Math.abs(r[1] - hz(want.open[i][0])) < 1e-6 && r[2] === want.open[i][1]);
+    /* e) two layers: the hook >= 3x the pad, and it is the loudest voice */
+    const layers = tr.pad >= 0.06 && tr.pad <= 0.1 &&
+      tr.leadPeak >= 0.2 && tr.leadPeak <= 0.32 && tr.leadPeak / tr.pad >= 3 &&
+      tr.leadPeak > tr.bassPeak && tr.leadPeak > tr.kick &&
+      !tr.arp && !(tr.hat > 0) && !(tr.snare > 0) && !(tr.pulse > 0);
+    const ok = chorded && meta && hook && open && layers;
+    if (!ok) bad.push(tr.id + ':' + chorded + meta + hook + open + layers);
+    rows.push(tr.id + ':' + notes.length + 'n/' + bars.size + 'bars/' +
+      tr.leadPeak + '>' + tr.pad);
+  }
+  /* and the engine plays those numbers, not some default of its own */
+  const mix = { pad: AudioEngine.VINYL_PAD_GAIN, lead: AudioEngine.VINYL_LEAD_GAIN };
+  const staged = mix.pad >= 0.06 && mix.pad <= 0.1 && mix.lead >= 0.2 && mix.lead <= 0.32 &&
+    mix.lead / mix.pad >= 3;
+  const n = AudioEngine.VINYL_TRACKS.length;
+  const ok = bad.length === 0 && n === 3 && staged;
+  if (!ok) throw new Error('bad=' + bad.join(',') + ' crate=' + n + ' staged=' + staged +
+    ' mix=' + JSON.stringify(mix));
+  'PASS ' + rows.join(' ') + ' pad=' + mix.pad + ' lead=' + mix.lead +
+    ' ratio=' + (mix.lead / mix.pad).toFixed(2) + 'x hooks=ok';
+`));
+
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
