@@ -6447,6 +6447,9 @@ const Multiplayer = {
         this.name = data.name.replace(/[^\w \-'.]/g, '').trim().slice(0, 12).toUpperCase() || 'YOU';
       }
       if (typeof data.look === 'number' && data.look >= 0 && data.look < MP_LOOKS) this.lookIndex = data.look | 0;
+    } else if (!this.name || this.name === 'VISITOR') {
+      /* first visit: your own nametag should read like the roster's "YOU" row */
+      this.name = 'YOU';
     }
     if (!(this.lookIndex >= 0 && this.lookIndex < MP_LOOKS)) this.lookIndex = randInt(MP_LOOKS);
     return this.name;
