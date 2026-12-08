@@ -3847,9 +3847,10 @@ const AudioEngine = {
      beats 2 and 4. Over it sits one lead at VINYL_LEAD_GAIN — 3.25× the pad,
      the loudest thing on the record — in the sleeve's own instrument
      (VINYL_VOICES: a chorus lead, a Rhodes, a plucked guitar).
-     VINYL_LEVEL leaves headroom for that stack: pad (4 voices) + lead + bass
-     + one soft kick peak at ~0.75 before the bus, so nothing clips into
-     distortion and the record never reads as static.
+     VINYL_LEVEL leaves headroom for that stack — pad (4 voices) + a strummed
+     restate + lead (with its slapback) + bass + a muted kick and hat, peaking
+     at ~0.9 before the bus — so nothing clips into distortion and the record
+     never reads as static.
      Surface noise is a whisper under all of it: one dull, narrow, looped
      bed at VINYL_CRACKLE (a tenth of the old hiss) plus a single soft
      micro-pop every VINYL_POP_EVERY steps — never a continuous wideband
@@ -3859,7 +3860,7 @@ const AudioEngine = {
      side is exactly VINYL_DURATION_MS long — the needle lifts itself.      */
   AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
   VINYL_LEVEL: 1.3,           /* the record's master — headroom for the
-                                 two-layer stack, so it never clips        */
+                                  groove + hook stack, so it never clips    */
   VINYL_DUCK: 0.18,           /* the room while a record is on (× ambient) */
   VINYL_RAMP: 0.4,            /* s the vinyl fades in, the room steps back */
   VINYL_RESTORE: 0.8,         /* s the room takes to come back up          */
