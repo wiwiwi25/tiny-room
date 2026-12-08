@@ -3492,24 +3492,24 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
   /* the golden line, one string per bar: a name is an onset, '.' is a rest
      and NAME~n holds that note for n sixteenths — the way it is sung */
   const spec = {
-    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 20,
+    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 19,
       chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'A6'],
-      bars: ['F#5~2 . F#5~2 . E5~2 . D5~2 . . . A4~2 . B4~2 . D5~2 .',
-             'E5~3 . . D5~3 . . B4~4 . . . . . . . . .',
-             'F#5~2 . F#5~2 . E5~2 . D5~2 . . . A4~2 . B4~2 . D5~2 .',
-             'E5~3 . . F#5~3 . . D5~6 . . . . . . . . .'] },
-    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 23,
+      bars: ['F#5~4 . . . E5~2 . D5~4 . . . A4~2 . B4~2 . D5~2 .',
+             'F#5~4 . . . E5~2 . D5~6 . . . . . B4~4 . . .',
+             'A5~4 . . . F#5~2 . E5~4 . . . D5~2 . B4~2 . D5~2 .',
+             'E5~4 . . . F#5~4 . . . D5~8 . . . . . . .'] },
+    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 25,
       chords: ['Fmaj7', 'C/E', 'Dm7', 'Bbmaj7'],
-      bars: ['. . C5~2 . C5~2 . B4~2 . A4~2 . G4~2 . A4~4 . . .',
-             '. . A4~2 . G4~2 . F4~2 . G4~2 . A4~2 . G4~4 . . .',
-             '. . F4~2 . G4~2 . A4~2 . C5~2 . D5~2 . C5~2 . A4~2 .',
-             'G4~3 . . F4~3 . . G4~2 . F4~6 . . . . . . .'] },
-    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 28,
+      bars: ['. . . A4 C5 . C5~2 . B4~2 . A4~2 . G4~2 . A4~2 .',
+             '. . . G4 A4 . A4~2 . G4~2 . F4~2 . G4~2 . A4~2 .',
+             '. . F4 G4 A4~2 . C5~2 . D5~3 . . C5 A4~2 . G4~2 .',
+             'A4~3 . . G4~3 . . F4~6 . . . . . . . . .'] },
+    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 29,
       chords: ['E', 'B', 'C#m7', 'A'],
-      bars: ['E5~2 . B4~2 . G#4~2 . B4~2 . D#5~2 . B4~2 . G#4~2 . B4~2 .',
-             'D#5~2 . B4~2 . F#4~2 . B4~2 . C#5~2 . B4~2 . F#4~2 . B4~2 .',
-             'E5~2 . B4~2 . G#4~2 . B4~2 . D#5~2 . B4~2 . G#4~2 . B4~2 .',
-             'G#5~3 . . F#5~3 . . E5~4 . . . B4~4 . . . . .'] }
+      bars: ['B4~2 . E5~2 . D#5~2 . B4~2 . G#4~2 . B4~2 . E5~2 . D#5~2 .',
+             'B4~2 . D#5~2 . C#5~2 . B4~2 . F#4~2 . B4~2 . D#5~2 . C#5~2 .',
+             'G#4~2 . E5~2 . D#5~2 . B4~2 . G#4~2 . B4~2 . C#5~2 . B4~2 .',
+             'G#5~3 . . F#5~3 . . E5~4 . . . D#5~2 . B4~4 . . .'] }
   };
   const words = str => str.trim().split(/\\s+/);
   const canon = tok => Array.isArray(tok) ? tok[0] + '~' + tok[1]
@@ -3586,6 +3586,136 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
 `));
 
 
+/* ---- VINYL: the shimmer — a chorus voice and a dotted-eighth ping-pong - */
+test('vinyl: the hook is a chorus voice in a dotted-eighth ping-pong echo', () => run(`
+  /* a stand-in context that remembers every node, every wire and every ramp */
+  function fParam(v) {
+    const p = { value: v, ramps: [] };
+    p.setValueAtTime = (x, at) => { p.value = x; p.ramps.push(['set', x, at || 0]); return p; };
+    p.linearRampToValueAtTime = (x, at) => { p.value = x; p.ramps.push(['lin', x, at || 0]); return p; };
+    p.exponentialRampToValueAtTime = (x, at) => { p.value = x; p.ramps.push(['exp', x, at || 0]); return p; };
+    p.setTargetAtTime = (x, at) => { p.value = x; p.ramps.push(['tgt', x, at || 0]); return p; };
+    p.cancelScheduledValues = () => p;
+    p.cancelAndHoldAtTime = () => p;
+    return p;
+  }
+  function fNode(kind) {
+    const n = { kind, type: '', outs: [], on: false, startAt: -1, stopAt: -1,
+      connect(t) { n.outs.push(t); n.to = t; return t; }, disconnect() { return n; },
+      start(t) { n.on = true; n.startAt = t || 0; }, stop(t) { n.on = false; n.stopAt = t || 0; } };
+    n.gain = fParam(1); n.frequency = fParam(440); n.detune = fParam(0);
+    n.Q = fParam(1); n.playbackRate = fParam(1); n.pan = fParam(0); n.delayTime = fParam(0);
+    return n;
+  }
+  const made = { osc: [], filter: [], gain: [], delay: [], pan: [], buf: [] };
+  function FakeAC() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.destination = fNode('destination');
+    this.createGain = () => { const n = fNode('gain'); made.gain.push(n); return n; };
+    this.createBiquadFilter = () => { const n = fNode('filter'); made.filter.push(n); return n; };
+    this.createOscillator = () => { const n = fNode('osc'); made.osc.push(n); return n; };
+    this.createDelay = () => { const n = fNode('delay'); made.delay.push(n); return n; };
+    this.createStereoPanner = () => { const n = fNode('panner'); made.pan.push(n); return n; };
+    this.createBufferSource = () => { const n = fNode('buf'); made.buf.push(n); return n; };
+    this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
+      sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+    this.resume = () => {}; this.suspend = () => {};
+  }
+  const hadAC = window.AudioContext;
+  const was = { ctx: AudioEngine.ctx, enabled: AudioEngine.enabled, unlocked: AudioEngine.unlocked,
+    on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl, timer: AudioEngine.timer };
+  window.AudioContext = FakeAC;
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.vinylLeadBus = null; AudioEngine.vinylEcho = null;
+  AudioEngine.enabled = true; AudioEngine.unlocked = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  AudioEngine.onVinyl = null;
+  const ctx = AudioEngine.init();
+  const lead = AudioEngine.vinylLeadBus;
+  const e = AudioEngine.vinylEcho;
+  /* 1. the hook has a bus of its own inside the record, wired into the record */
+  const bus = !!ctx && !!lead && lead !== AudioEngine.vinylBus &&
+    lead.outs.indexOf(AudioEngine.vinylBus) >= 0 &&
+    AudioEngine.vinylBus.outs.indexOf(AudioEngine.vinylFilter) >= 0 &&
+    AudioEngine.vinylFilter.outs.indexOf(AudioEngine.master) >= 0;
+  /* 2. and that bus is wet: two delay lines a dotted eighth long, cross-fed
+        through a warm 1800 Hz low-pass at 0.32, hard-panned left and right */
+  const beat = bpm => 0.75 * (60 / bpm);
+  const wet = !!e && !!e.dl && !!e.dr && e.dl !== e.dr &&
+    Math.abs(e.dl.delayTime.value - beat(96)) < 1e-6 &&
+    Math.abs(e.dr.delayTime.value - beat(96)) < 1e-6 &&
+    Math.abs(e.fbL.gain.value - AudioEngine.VINYL_ECHO_FEEDBACK) < 1e-9 &&
+    Math.abs(e.fbR.gain.value - AudioEngine.VINYL_ECHO_FEEDBACK) < 1e-9 &&
+    e.tone.type === 'lowpass' && e.tone.frequency.value === 1800 &&
+    e.wet.gain.value > 0 && e.send.gain.value > 0 &&
+    lead.outs.indexOf(e.send) >= 0 && e.send.outs.indexOf(e.tone) >= 0 &&
+    e.tone.outs.indexOf(e.dl) >= 0 &&
+    e.dl.outs.indexOf(e.fbL) >= 0 && e.fbL.outs.indexOf(e.dr) >= 0 &&
+    e.dr.outs.indexOf(e.fbR) >= 0 && e.fbR.outs.indexOf(e.dl) >= 0 &&
+    e.wet.outs.indexOf(AudioEngine.vinylBus) >= 0 &&
+    !!e.panL && !!e.panR && e.panL.pan.value < 0 && e.panR.pan.value > 0;
+  /* 3. a new side retunes both lines to its own dotted eighth (78 BPM) */
+  AudioEngine.setVinyl(true, { trackIndex: 1 });
+  AudioEngine.stopVinylTimer();
+  const tuned = Math.abs(e.dl.delayTime.value - beat(78)) < 1e-6 &&
+    Math.abs(e.dr.delayTime.value - beat(78)) < 1e-6;
+  /* 4. every lead note is a chorus: two oscillators ±7 cents, a 20 ms swell
+        and a 280 ms tail, into the lead bus (never straight into the record) */
+  const before = made.osc.length, gainsBefore = made.gain.length;
+  const filtersBefore = made.filter.length;
+  const played = AudioEngine.vinylLead(AudioEngine.noteHz('F#5'), 0.3, 2, 0.34, 'dreamy') === true;
+  const oscs = made.osc.slice(before);
+  const dets = oscs.map(o => o.detune.value);
+  const chorus = played && oscs.length >= 2 &&
+    dets.indexOf(-AudioEngine.VINYL_CHORUS_CENTS) >= 0 &&
+    dets.indexOf(AudioEngine.VINYL_CHORUS_CENTS) >= 0 &&
+    oscs.every(o => o.type === 'triangle' || o.type === 'sine');
+  const env = made.gain.slice(gainsBefore)
+    .filter(g => g.gain.ramps.length === 4 && g.gain.ramps[0][1] === 0.0001)[0];
+  const swell = !!env &&
+    Math.abs(env.gain.ramps[1][1] - 0.34) < 1e-9 &&
+    Math.abs(env.gain.ramps[1][2] - (2 + AudioEngine.VINYL_ATTACK)) < 1e-9 &&
+    Math.abs(env.gain.ramps[3][1] - 0.0001) < 1e-9 &&
+    Math.abs(env.gain.ramps[3][2] - (2 + 0.3 + AudioEngine.VINYL_RELEASE)) < 1e-9;
+  const wired = made.filter.slice(filtersBefore)
+    .some(f => f.type === 'lowpass' && f.outs.indexOf(lead) >= 0);
+  /* 5. and all three instruments are built that way, never a dry click */
+  const probes = [];
+  let allChorus = AudioEngine.VINYL_VOICES.length === 3;
+  for (const voice of AudioEngine.VINYL_VOICES) {
+    const at = made.osc.length;
+    const okv = AudioEngine.vinylLead(AudioEngine.noteHz('A4'), 0.25, 3, 0.34, voice) === true;
+    const d = made.osc.slice(at).map(o => o.detune.value);
+    const good = okv && d.indexOf(-7) >= 0 && d.indexOf(7) >= 0;
+    probes.push(voice + ':' + (good ? 'ok' : 'dry'));
+    if (!good) allChorus = false;
+  }
+  const pinned = AudioEngine.VINYL_CHORUS_CENTS === 7 && AudioEngine.VINYL_ATTACK === 0.02 &&
+    AudioEngine.VINYL_RELEASE === 0.28 && AudioEngine.VINYL_ECHO_BEATS === 0.75;
+  /* put the silent harness back exactly as it was */
+  AudioEngine.setVinyl(false);
+  AudioEngine.stopVinylTimer(); AudioEngine.stopMusic();
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.vinylLeadBus = null; AudioEngine.vinylEcho = null; AudioEngine.vinylCrackle = null;
+  AudioEngine.enabled = was.enabled; AudioEngine.unlocked = was.unlocked;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.onVinyl = was.hook; AudioEngine.timer = was.timer;
+  window.AudioContext = hadAC;
+  const ok = bus && wet && tuned && chorus && swell && wired && allChorus && pinned;
+  if (!ok) throw new Error('bus=' + bus + ' wet=' + wet + ' tuned=' + tuned +
+    ' chorus=' + chorus + '/' + dets.join(',') + ' swell=' + swell +
+    ' wired=' + wired + ' voices=' + probes.join(',') + ' pinned=' + pinned);
+  'PASS leadBus>vinyl>lp>master echo=' + AudioEngine.VINYL_ECHO_BEATS + 'beat fb=' +
+    AudioEngine.VINYL_ECHO_FEEDBACK + ' tone=' + AudioEngine.VINYL_ECHO_TONE +
+    ' dotted=' + beat(96).toFixed(4) + 's@96 ' + beat(78).toFixed(4) +
+    's@78 chorus=+-' + AudioEngine.VINYL_CHORUS_CENTS + 'c atk=' + AudioEngine.VINYL_ATTACK +
+    's rel=' + AudioEngine.VINYL_RELEASE + 's voices=' + probes.join(',');
+`));
+
+
 /* ---- VINYL: the grid — sixteenths, a kick on every beat, a strummed pad - */
 test('vinyl: sixteen steps a bar, a kick on every beat and a strummed pad', () => run(`
   const bar = AudioEngine.VINYL_BAR_STEPS, steps = AudioEngine.VINYL_STEPS;
@@ -3626,8 +3756,9 @@ test('vinyl: sixteen steps a bar, a kick on every beat and a strummed pad', () =
       (tr.snare > 0 ? (uniq(at.snare) === '4,12' && c.snare === 8) : c.snare === 0);
     /* the pad: one bar-top chord plus a restate every 'pulse' steps */
     const pads = c.pad === 4 * (bar / tr.pulse);
-    /* the bass: the written root on the one and the three of every bar */
-    const bass = c.bass === 8;
+    /* the bass: the written root on every step the sheet asks for, every bar */
+    const bsteps = (tr.bassSteps && tr.bassSteps.length) ? tr.bassSteps.length : 2;
+    const bass = c.bass === 4 * bsteps;
     /* every sheet note sounds exactly once, on its own step */
     const sheet = AudioEngine.resolveTrack(tr);
     const lead = c.lead === sheet.lead.length &&

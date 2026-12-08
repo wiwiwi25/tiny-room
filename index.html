@@ -3818,8 +3818,11 @@ const LightingEngine = {
    ===================================================================== */
 const AudioEngine = {
   ctx: null, master: null, sfxBus: null, musBus: null, noiseBuf: null,
-  /* the record player owns a second chain of its own (see startVinyl) */
+  /* the record player owns a second chain of its own (see startVinyl), and
+     the hook plays into a lead bus inside it so the echo touches the hook
+     only (vinylLeadBus -> vinylBus, see buildVinylEcho) */
   vinylBus: null, vinylFilter: null, vinylCrackle: null,
+  vinylLeadBus: null, vinylEcho: null,
   enabled: true, unlocked: false, musicOn: true,
   bpm: 72,
   step: 0, nextNoteTime: 0, timer: null,
@@ -3842,14 +3845,28 @@ const AudioEngine = {
      (VINYL_BAR_STEPS, VINYL_STEPS = 64) so the hook keeps its real vocal
      syncopation — staccato syllables, held notes and honest rests between
      them. Under it sits a strummed, pulsing chord (VINYL_PAD_GAIN,
-     low-passed triangle + sine restated every `pulse` steps), a muted kick
-     on each beat, a whisper of hat and, where the song asks, a brush on
-     beats 2 and 4. Over it sits one lead at VINYL_LEAD_GAIN — nearly six
-     times the pad, the loudest thing on the record — in the sleeve's own
-     instrument (VINYL_VOICES: a chorus lead, a Rhodes, a plucked guitar).
+     low-passed triangle + sine restated every `pulse` steps), a warm driving
+     bass on the sheet's own steps (the written root, sine sub + triangle
+     body + an octave of definition), a soft kick on all four beats, a
+     whisper of hat on the off-beats and, where the song asks, a crisp brush
+     on beats 2 and 4 — so each side locks into its real 4/4 groove.
+     Over it sits one lead at VINYL_LEAD_GAIN — nearly six times the pad, the
+     loudest thing on the record — in the sleeve's own instrument
+     (VINYL_VOICES: a chorus lead, a Rhodes, a plucked guitar). Every lead
+     note is a *chorus* voice, never a dry click: two oscillators spread
+     ±VINYL_CHORUS_CENTS around the pitch behind a gentle VINYL_ATTACK
+     swell and a VINYL_RELEASE tail (vinylChorus), so the hook blooms the
+     way a doubled guitar or a stacked vocal does.
+     The leads play into their own bus (vinylLeadBus → vinylBus), and that
+     bus carries the record's shimmer: a wet ping-pong echo — two DelayNodes
+     a dotted eighth apart (VINYL_ECHO_BEATS × the beat), VINYL_ECHO_FEEDBACK
+     of their output fed back through a warm VINYL_ECHO_TONE low-pass, the
+     repeats hard-panned left and right (buildVinylEcho). It is the dotted-eighth
+     air of a 1975 record, and it touches the hook only: the bass, the kit
+     and the pads stay dry so the groove never smears.
      VINYL_LEVEL leaves headroom for that stack — pad (4 voices) + a strummed
-     restate + lead (with its slapback) + bass + a muted kick and hat, all of
-     it peaking near 0.8 after VINYL_LEVEL — so nothing clips into distortion
+     restate + the lead and its echo tail + bass + a soft kick and hat, all of
+     it peaking near 0.75 after VINYL_LEVEL — so nothing clips into distortion
      and the record never reads as static.
      Surface noise is a whisper under all of it: one dull, narrow, looped
      bed at VINYL_CRACKLE (a tenth of the old hiss) plus a single soft
@@ -3859,8 +3876,8 @@ const AudioEngine = {
      outright, E / a click on the deck advances it 0 → 1 → 2 → 0, and every
      side is exactly VINYL_DURATION_MS long — the needle lifts itself.      */
   AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
-  VINYL_LEVEL: 1.3,           /* the record's master — headroom for the
-                                  groove + hook stack, so it never clips    */
+  VINYL_LEVEL: 1.05,          /* the record's master — headroom for the
+                                 groove + chorus lead + echo tail stack     */
   VINYL_DUCK: 0.18,           /* the room while a record is on (× ambient) */
   VINYL_RAMP: 0.4,            /* s the vinyl fades in, the room steps back */
   VINYL_RESTORE: 0.8,         /* s the room takes to come back up          */
@@ -3875,7 +3892,15 @@ const AudioEngine = {
   VINYL_CRACKLE: 0.002,       /* the surface bed — 90% below the old 0.02  */
   VINYL_POP: 0.008,           /* one micro-pop: a tick, never a burst      */
   VINYL_POP_EVERY: 7,         /* steps between pops (sparse, never a hiss) */
-  VINYL_SLAP: 0.09,           /* s — the dreamy lead's single slapback     */
+  /* ---- the shimmer: a chorus voice and a wet ping-pong echo ---------- */
+  VINYL_CHORUS_CENTS: 7,      /* ± cents between the two lead oscillators  */
+  VINYL_ATTACK: 0.02,         /* s — every lead note swells, never clicks  */
+  VINYL_RELEASE: 0.28,        /* s — and lets go gently after the note     */
+  VINYL_ECHO_BEATS: 0.75,     /* a dotted eighth into the echo, per beat   */
+  VINYL_ECHO_FEEDBACK: 0.32,  /* what each repeat hands to the next one    */
+  VINYL_ECHO_TONE: 1800,      /* Hz — the echo is warm, never a bright tap */
+  VINYL_ECHO_SEND: 0.45,      /* how much of the lead goes wet             */
+  VINYL_ECHO_WET: 0.55,       /* the echo's own level back into the record */
   vinylOn: false, vinylIndex: -1, vinylTrack: null,
   vinylRemaining: 0,          /* ms left on the side spinning right now    */
   vinylBy: '',                /* who dropped it: 'player' | 'npc' | 'peer' */
@@ -3934,6 +3959,13 @@ const AudioEngine = {
     this.vinylFilter.Q.value = 0.6;
     this.vinylBus.connect(this.vinylFilter);
     this.vinylFilter.connect(this.master);
+    /* the hook's own bus, one gain in front of the record's: the leads play
+       here and this is where the ping-pong echo returns, so the shimmer is on
+       the melody and nowhere else */
+    this.vinylLeadBus = ctx.createGain();
+    this.vinylLeadBus.gain.value = 1;
+    this.vinylLeadBus.connect(this.vinylBus);
+    this.vinylEcho = this.buildVinylEcho(ctx);
     /* shared noise buffer for hats / crackle / water */
     const len = Math.floor(ctx.sampleRate * 1.2);
     const nbuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -3942,6 +3974,78 @@ const AudioEngine = {
     this.noiseBuf = nbuf;
     return ctx;
   },
+  /* ---- the shimmer: a wet ping-pong echo on the hook's own bus ---------
+     Two DelayNodes, each a dotted eighth long, cross-fed: the lead's send
+     arrives one dotted eighth later hard left, two later hard right, and so
+     on, because each repeat hands VINYL_ECHO_FEEDBACK of itself to the other
+     line through a warm VINYL_ECHO_TONE low-pass. That is the dotted-eighth
+     air of a 1975 guitar, and it only ever touches the lead — buildVinylEcho
+     is called once per context and setVinylEcho(bpm) only moves the delay
+     times, so switching records never rebuilds (or clicks) a node. A context
+     without DelayNode (a harness, a very old browser) gets no echo and the
+     hook simply plays dry. */
+  buildVinylEcho(ctx) {
+    if (!ctx || typeof ctx.createDelay !== 'function' || !this.vinylLeadBus) return null;
+    const time = this.vinylEchoTime(this.vinylTrack && this.vinylTrack.bpm);
+    const send = ctx.createGain();
+    send.gain.value = this.VINYL_ECHO_SEND;
+    /* the repeats are low-passed, the dry lead is not: warm, never a bright tap */
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = this.VINYL_ECHO_TONE;
+    tone.Q.value = 0.7;
+    const wet = ctx.createGain();
+    wet.gain.value = this.VINYL_ECHO_WET;
+    const dl = ctx.createDelay(2);
+    const dr = ctx.createDelay(2);
+    dl.delayTime.value = time;
+    dr.delayTime.value = time;
+    const fbL = ctx.createGain();
+    const fbR = ctx.createGain();
+    fbL.gain.value = this.VINYL_ECHO_FEEDBACK;
+    fbR.gain.value = this.VINYL_ECHO_FEEDBACK;
+    const panL = this.vinylPanner(ctx, -0.85);
+    const panR = this.vinylPanner(ctx, 0.85);
+    this.vinylLeadBus.connect(send);
+    send.connect(tone);
+    tone.connect(dl);
+    if (panL) { dl.connect(panL); panL.connect(wet); } else dl.connect(wet);
+    if (panR) { dr.connect(panR); panR.connect(wet); } else dr.connect(wet);
+    dl.connect(fbL); fbL.connect(dr);        /* left repeat -> the right ear  */
+    dr.connect(fbR); fbR.connect(dl);        /* ...and back, one eighth apart */
+    wet.connect(this.vinylBus);
+    return { send: send, tone: tone, wet: wet, dl: dl, dr: dr,
+      fbL: fbL, fbR: fbR, panL: panL, panR: panR, time: time };
+  },
+  /* a stereo panner when the context has one — never a hard dependency */
+  vinylPanner(ctx, pan) {
+    if (!ctx || typeof ctx.createStereoPanner !== 'function') return null;
+    const p = ctx.createStereoPanner();
+    try { p.pan.value = pan; } catch (e) { /* a context without pan automation */ }
+    return p;
+  },
+  /* one dotted eighth: VINYL_ECHO_BEATS of a beat, where a beat is 60/bpm */
+  vinylEchoTime(bpm) {
+    const b = (bpm > 0) ? bpm : 96;
+    return this.VINYL_ECHO_BEATS * (60 / b);
+  },
+  /* a new side means a new tempo: move both delay lines and nothing else */
+  setVinylEcho(bpm) {
+    const e = this.vinylEcho;
+    if (!e || !this.ctx) return false;
+    const time = this.vinylEchoTime(bpm);
+    for (const d of [e.dl, e.dr]) {
+      if (!d || !d.delayTime) continue;
+      try {
+        d.delayTime.cancelScheduledValues(this.ctx.currentTime);
+        d.delayTime.setValueAtTime(time, this.ctx.currentTime);
+      } catch (err) { d.delayTime.value = time; }
+    }
+    e.time = time;
+    return true;
+  },
+  /* where a lead plays: the echo bus when there is one, the record otherwise */
+  leadBus() { return this.vinylLeadBus || this.vinylBus; },
   unlock() {
     const ctx = this.init();
     if (!ctx) return;
@@ -4587,6 +4691,8 @@ const AudioEngine = {
     if (!ctx) return false;
     this.rampBus(this.vinylBus, this.VINYL_LEVEL, this.VINYL_RAMP);
     this.startCrackle(ctx);
+    /* the echo is a dotted eighth of *this* song's beat */
+    this.setVinylEcho(this.vinylTrack && this.vinylTrack.bpm);
     this.vinylNext = ctx.currentTime + 0.08;
     this.vinylTimer = setInterval(() => this.scheduleVinyl(), 90);
     return true;
@@ -4817,16 +4923,20 @@ const AudioEngine = {
     lp.connect(g); g.connect(this.vinylBus);
     return true;
   },
+  /* the bass: a sine sub with a triangle body and a quiet octave on top, so
+     the written root is felt on a big speaker and still heard on a small one */
   vinylBass(freq, dur, t, peak) {
     const ctx = this.ctx;
     if (!ctx || !(freq > 0)) return false;
+    const amp = peak > 0 ? peak : 0.07;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(520, t);
-    lp.frequency.linearRampToValueAtTime(300, t + dur);
+    lp.frequency.setValueAtTime(620, t);
+    lp.frequency.linearRampToValueAtTime(320, t + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(peak > 0 ? peak : 0.085, t + 0.02);
+    g.gain.linearRampToValueAtTime(amp, t + 0.02);              /* a round attack */
+    g.gain.linearRampToValueAtTime(amp * 0.8, t + dur * 0.6);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const sub = ctx.createOscillator();
     sub.type = 'sine'; sub.frequency.value = freq;
@@ -4834,74 +4944,106 @@ const AudioEngine = {
     body.type = 'triangle'; body.frequency.value = freq;
     const bodyGain = ctx.createGain();
     bodyGain.gain.value = 0.35;
-    sub.connect(lp); body.connect(bodyGain); bodyGain.connect(lp);
+    const top = ctx.createOscillator();
+    top.type = 'sine'; top.frequency.value = freq * 2;
+    const topGain = ctx.createGain();
+    topGain.gain.value = 0.14;
+    sub.connect(lp);
+    body.connect(bodyGain); bodyGain.connect(lp);
+    top.connect(topGain); topGain.connect(lp);
     lp.connect(g); g.connect(this.vinylBus);
     sub.start(t); sub.stop(t + dur + 0.08);
     body.start(t); body.stop(t + dur + 0.08);
+    top.start(t); top.stop(t + dur + 0.08);
     return true;
   },
   /* layer 2 — the hook, and the reason the record is in the room. The sheet
      names one instrument (tr.voice) and this is the switchboard. Every preset
-     below is built from triangles and sines only, and every one of them is
-     the loudest thing on the record (VINYL_LEAD_GAIN, nearly six times the
-     pad). */
+     below is built from triangles and sines only, every one of them is the
+     loudest thing on the record (VINYL_LEAD_GAIN, nearly six times the pad),
+     and every one of them is a *chorus* voice, not a dry click: vinylChorus()
+     stacks two oscillators ±VINYL_CHORUS_CENTS around the pitch behind a
+     gentle VINYL_ATTACK swell and a VINYL_RELEASE tail, and the presets only
+     choose the extra partials and the filter. The leads play into leadBus(),
+     which carries the record's dotted-eighth ping-pong echo. */
   vinylLead(freq, dur, t, peak, voice) {
     if (voice === 'rhodes') return this.vinylLeadRhodes(freq, dur, t, peak);
     if (voice === 'pluck') return this.vinylLeadPluck(freq, dur, t, peak);
     return this.vinylLeadDreamy(freq, dur, t, peak);
   },
-  /* "About You" — a lush chorus lead: two detuned triangles for body and a
-     sine an octave up for air, a singer's vibrato that arrives late, and one
-     slapback echo a breath behind, so the line sits in a wide, dreamy space. */
+  /* the chorus core: two detuned oscillators (plus any extra partials) through
+     one 20 ms / 280 ms envelope, into `dest` — a preset's filter, or the lead
+     bus itself. Returns { gain, oscs } so a preset can hang a vibrato on the
+     oscillators; null when there is nothing to play into. */
+  vinylChorus(freq, dur, t, peak, parts, dest) {
+    const ctx = this.ctx;
+    if (!ctx || !(freq > 0)) return null;
+    const amp = (peak > 0) ? peak : this.VINYL_LEAD_GAIN;
+    const atk = this.VINYL_ATTACK > 0 ? this.VINYL_ATTACK : 0.02;
+    const rel = this.VINYL_RELEASE > 0 ? this.VINYL_RELEASE : 0.28;
+    const spread = this.VINYL_CHORUS_CENTS > 0 ? this.VINYL_CHORUS_CENTS : 7;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + atk);                     /* the swell */
+    g.gain.linearRampToValueAtTime(amp * 0.82, t + Math.max(atk + 0.01, dur * 0.75));
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + rel);            /* and let go */
+    const list = (parts && parts.length) ? parts
+      : [{ type: 'triangle', mult: 1, cents: -spread, level: 0.55 },
+         { type: 'sine', mult: 1, cents: spread, level: 0.3 },
+         { type: 'sine', mult: 2, cents: 0, level: 0.15 }];
+    const oscs = [];
+    for (const p of list) {
+      const o = ctx.createOscillator();
+      const og = ctx.createGain();
+      o.type = p.type || 'triangle';
+      o.frequency.value = freq * (p.mult > 0 ? p.mult : 1);
+      try { o.detune.value = p.cents || 0; } catch (e) { /* older context */ }
+      og.gain.value = p.level > 0 ? p.level : 1;
+      o.connect(og); og.connect(g);
+      o.start(t); o.stop(t + dur + rel + 0.02);
+      oscs.push(o);
+    }
+    g.connect(dest || this.leadBus());
+    return { gain: g, oscs: oscs };
+  },
+  /* "About You" — the soaring dream-pop lead: a wide chorus stack (two
+     triangles ±7 cents and a sine an octave up for air) behind a low-pass that
+     closes as the note rings, a singer's vibrato that arrives late, and the
+     lead bus's dotted-eighth ping-pong echo behind it — the line sits *in* the
+     wall of sound instead of on top of it. */
   vinylLeadDreamy(freq, dur, t, peak) {
     const ctx = this.ctx;
     if (!ctx || !(freq > 0)) return false;
-    const amp = (peak > 0) ? peak : this.VINYL_LEAD_GAIN;
-    const slap = this.VINYL_SLAP > 0 ? this.VINYL_SLAP : 0.09;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(6200, t + slap);
-    lp.frequency.linearRampToValueAtTime(3600, t + slap + dur);
-    lp.connect(this.vinylBus);
-    /* one strike of the whole chorus stack, at `at`, `level` × the peak */
-    const strike = (at, level) => {
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(amp * level, at + 0.03);       /* soft attack */
-      g.gain.linearRampToValueAtTime(amp * level * 0.84, at + Math.max(0.08, dur * 0.7));
-      g.gain.linearRampToValueAtTime(0.0001, at + dur + 0.18);      /* lets go */
-      g.connect(lp);
-      /* a singer's vibrato, a few cents wide and late — enough to warm a
-         long note, never enough to blur the pitch of the hook */
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(4.8, at);
-      lfoGain.gain.setValueAtTime(0, at);
-      lfoGain.gain.linearRampToValueAtTime(5, at + Math.min(0.45, dur * 0.6));
-      lfo.connect(lfoGain);
-      for (const v of [{ type: 'triangle', mult: 1, detune: -5, gain: 0.62 },
-                       { type: 'triangle', mult: 1, detune: 6, gain: 0.4 },
-                       { type: 'sine', mult: 2, detune: 3, gain: 0.16 }]) {
-        const o = ctx.createOscillator();
-        const vg = ctx.createGain();
-        vg.gain.value = v.gain;
-        o.type = v.type;
-        o.frequency.value = freq * v.mult;
-        try { o.detune.value = v.detune; } catch (e) { /* older context */ }
-        try { lfoGain.connect(o.detune); } catch (e) { /* no detune here */ }
-        o.connect(vg); vg.connect(g);
-        o.start(at); o.stop(at + dur + 0.22);
-      }
-      lfo.start(at); lfo.stop(at + dur + 0.24);
-    };
-    strike(t, 1);
-    strike(t + slap, 0.3);                 /* the slapback, quieter and behind */
+    lp.frequency.setValueAtTime(6200, t);
+    lp.frequency.linearRampToValueAtTime(3400, t + dur + 0.28);
+    lp.connect(this.leadBus());
+    const core = this.vinylChorus(freq, dur, t, peak, [
+      { type: 'triangle', mult: 1, cents: -7, level: 0.5 },
+      { type: 'triangle', mult: 1, cents: 7, level: 0.34 },
+      { type: 'sine', mult: 2, cents: 3, level: 0.16 }
+    ], lp);
+    if (!core) return false;
+    /* a singer's vibrato, a few cents wide and late — enough to warm a long
+       note, never enough to blur the pitch of the hook */
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(4.8, t);
+    lfoGain.gain.setValueAtTime(0, t);
+    lfoGain.gain.linearRampToValueAtTime(5, t + Math.min(0.45, dur * 0.6));
+    lfo.connect(lfoGain);
+    for (const o of core.oscs) {
+      try { lfoGain.connect(o.detune); } catch (e) { /* no detune here */ }
+    }
+    lfo.start(t); lfo.stop(t + dur + this.VINYL_RELEASE + 0.02);
     return true;
   },
-  /* "To the Bone" — a warm Rhodes: a bell-like tine (sines at 2× and 3×, gone
-     in a sixth of a second) over a round body that decays slowly, the way a
-     felted electric piano rings under a ballad. */
+  /* "To the Bone" — a warm Rhodes: a chorus of sine body and triangle warmth
+     (±7 cents, so the electric piano breathes) with a bell-like tine of sines
+     at 2× and 3× over it, and a filter that closes as the note rings — the
+     felted electric piano under a soulful ballad. */
   vinylLeadRhodes(freq, dur, t, peak) {
     const ctx = this.ctx;
     if (!ctx || !(freq > 0)) return false;
@@ -4911,67 +5053,52 @@ const AudioEngine = {
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(3000, t);
     lp.frequency.linearRampToValueAtTime(1900, t + ring);
-    lp.connect(this.vinylBus);
-    const g = ctx.createGain();                  /* the body of the note */
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(amp * 0.8, t + 0.012);            /* the bark */
-    g.gain.exponentialRampToValueAtTime(amp * 0.3, t + 0.22);        /* the body */
-    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);           /* the tail */
-    g.connect(lp);
-    const body = ctx.createOscillator();
-    body.type = 'sine'; body.frequency.value = freq;
-    const warmth = ctx.createOscillator();
-    warmth.type = 'triangle'; warmth.frequency.value = freq;
-    const wg = ctx.createGain(); wg.gain.value = 0.3;
-    body.connect(g); warmth.connect(wg); wg.connect(g);
-    body.start(t); body.stop(t + ring + 0.05);
-    warmth.start(t); warmth.stop(t + ring + 0.05);
-    /* the tine: a bright bell that is gone almost before you hear it */
+    lp.connect(this.leadBus());
+    const core = this.vinylChorus(freq, ring, t, amp * 0.8, [
+      { type: 'sine', mult: 1, cents: -7, level: 0.62 },
+      { type: 'triangle', mult: 1, cents: 7, level: 0.28 },
+      { type: 'sine', mult: 2, cents: 0, level: 0.1 }
+    ], lp);
+    if (!core) return false;
+    /* the tine: a bright bell under the body, gone almost before you hear it,
+       softened by the same 20 ms swell so it never clicks */
     const bell = ctx.createGain();
     bell.gain.setValueAtTime(0.0001, t);
-    bell.gain.linearRampToValueAtTime(amp * 0.22, t + 0.004);
-    bell.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    bell.connect(this.vinylBus);
-    for (const p of [{ mult: 2, level: 0.6 }, { mult: 3, level: 0.4 }]) {
+    bell.gain.linearRampToValueAtTime(amp * 0.22, t + this.VINYL_ATTACK);
+    bell.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    bell.connect(lp);
+    for (const p of [{ mult: 2, level: 0.6, cents: -7 }, { mult: 3, level: 0.4, cents: 7 }]) {
       const o = ctx.createOscillator();
       const og = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = freq * p.mult;
+      o.type = 'sine';
+      o.frequency.value = freq * p.mult;
+      try { o.detune.value = p.cents; } catch (e) { /* older context */ }
       og.gain.value = p.level;
       o.connect(og); og.connect(bell);
-      o.start(t); o.stop(t + 0.2);
+      o.start(t); o.stop(t + 0.24);
     }
     return true;
   },
-  /* "Robbers" — a bright plucked guitar: a triangle with two sine harmonics
-     on top, a filter that shuts in a blink and a decay that is over before
-     the next sixteenth, so an eighth-note riff shimmers instead of blurring. */
+  /* "Robbers" — a bright plucked guitar in a chorus: two triangles ±7 cents
+     and a pair of sine harmonics, a filter that shuts from 7.2 kHz to 1.4 kHz
+     across the note, and the lead bus's dotted-eighth ping-pong behind it, so
+     the arpeggio shimmers in the air instead of blipping dry. */
   vinylLeadPluck(freq, dur, t, peak) {
     const ctx = this.ctx;
     if (!ctx || !(freq > 0)) return false;
-    const amp = (peak > 0) ? peak : this.VINYL_LEAD_GAIN;
-    const ring = Math.min(0.42, Math.max(0.16, dur + 0.1));
+    const ring = Math.min(0.5, Math.max(0.24, dur + 0.16));
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(7200, t);
     lp.frequency.exponentialRampToValueAtTime(1400, t + ring);
-    lp.connect(this.vinylBus);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(amp, t + 0.005);                  /* the pick */
-    g.gain.exponentialRampToValueAtTime(amp * 0.18, t + ring * 0.45);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
-    g.connect(lp);
-    for (const p of [{ type: 'triangle', mult: 1, level: 0.72 },
-                     { type: 'sine', mult: 2, level: 0.24 },
-                     { type: 'sine', mult: 3, level: 0.12 }]) {
-      const o = ctx.createOscillator();
-      const og = ctx.createGain();
-      o.type = p.type; o.frequency.value = freq * p.mult;
-      og.gain.value = p.level;
-      o.connect(og); og.connect(g);
-      o.start(t); o.stop(t + ring + 0.04);
-    }
-    return true;
+    lp.connect(this.leadBus());
+    const core = this.vinylChorus(freq, ring, t, peak, [
+      { type: 'triangle', mult: 1, cents: -7, level: 0.56 },
+      { type: 'triangle', mult: 1, cents: 7, level: 0.24 },
+      { type: 'sine', mult: 2, cents: 3, level: 0.14 },
+      { type: 'sine', mult: 3, cents: -3, level: 0.06 }
+    ], lp);
+    return !!core;
   }
 };
 /* Three progressions, one per mood family. Keys are the `prog` field of
@@ -5005,39 +5132,47 @@ AudioEngine.CHORDS = {
    that note for four sixteenths. `bass` is one written note per bar.
    Every arrangement is two layers plus a groove: the chord on `pad` (0.06,
    low-passed triangle + sine) restated every `pulse` steps as a short strum
-   at `pulseGain`, a muted kick on each beat, a whisper of hat on the off-beats
-   (and a brush on beats 2 and 4 where `snare` says so), and the song's own
-   hook on `leadPeak` (0.34) sitting nearly six times above the pad, so the
-   melody is unmistakable from the first second. `voice` picks the instrument
-   the hook is played on (AudioEngine.VINYL_VOICES):
-     dreamy — chorus lead, detuned triangles + slapback delay  ("About You")
-     rhodes — bell tine over a warm sine body                 ("To the Bone")
-     pluck  — short bright pick with sine harmonics           ("Robbers")
-   The hooks are the real melodies, bar by bar (16 steps each; an eighth is a
-   note on one step held for two, a dot is a rest):
-     about-you    D major, 96 BPM — Dmaj7 Bm7 Gmaj7 A6, the chorus
-                  "Do you think I have forgotten...": F#5 F#5 E5 D5 · · A4 B4 D5
-                  (eighths, falling) / E5 D5 B4 (held) / the same line again /
-                  E5 F#5 D5 (held long) — "...gotten about you".
-     to-the-bone  F major, 78 BPM — Fmaj7 C/E Dm7 Bbmaj7, the chorus
-                  "Have I ever told you / I want you to the bone":
-                  · · C5 C5 B4 A4 G4 A4 (held) / · · A4 G4 F4 G4 A4 G4 (held) /
-                  · · F4 G4 A4 C5 D5 C5 A4 / G4 F4 G4 F4 (held) — the long fall
-                  home on the bone.
-     robbers      E major, 99 BPM — E B C#m7 A, the shimmering eighth-note riff
-                  E5 B4 G#4 B4 D#5 B4 G#4 B4 / D#5 B4 F#4 B4 C#5 B4 F#4 B4 /
-                  E5 B4 G#4 B4 D#5 B4 G#4 B4 / G#5 F#5 E5 B4 (held) —
-                  "now everybody's dead".
+   at `pulseGain`, a warm driving bass on `bassSteps` (the written root held
+   for `bassHold` steps, eighth notes on the records that drive), a soft kick
+   on all four beats, a whisper of hat on the off-beats (and a crisp brush on
+   beats 2 and 4 where `snare` says so), and the song's own hook on `leadPeak`
+   (0.34) sitting nearly six times above the pad, so the melody is
+   unmistakable from the first second. `voice` picks the instrument the hook
+   is played on (AudioEngine.VINYL_VOICES):
+     dreamy — wide chorus stack, sine octave + late vibrato  ("About You")
+     rhodes — bell tine over a warm chorus body              ("To the Bone")
+     pluck  — chorus pick with sine harmonics, fast filter    ("Robbers")
+   and all three play through vinylChorus() into the lead bus, so every note
+   is a detuned ±7 cent pair behind a 20 ms swell and a 280 ms tail, under the
+   record's dotted-eighth ping-pong echo (see buildVinylEcho).
+   The hooks are the real melodies, bar by bar (16 steps each; a number after
+   a name is how many sixteenths it holds, a dot is a rest):
+     about-you    D major, 96 BPM — Dmaj7 Bm7 Gmaj7 A6, the soaring chorus
+                  riff: F#5(4) E5(2) D5(4) A4(2) B4(2) D5(2) /
+                  F#5(4) E5(2) D5(6) B4(4) / A5(4) F#5(2) E5(4) D5(2) B4(2) D5(2)
+                  — the climb to A5 is the one that gives it away — /
+                  E5(4) F#5(4) D5(8) over A6: "...gotten about you".
+     to-the-bone  F major, 78 BPM — Fmaj7 C/E Dm7 Bbmaj7, the syncopated
+                  chorus "Have I ever told you / I want you to the bone":
+                  · · · A4 C5 · C5(2) B4(2) A4(2) G4(2) A4(2) /
+                  · · · G4 A4 · A4(2) G4(2) F4(2) G4(2) A4(2) /
+                  · · F4 G4 A4(2) C5(2) D5(3) C5 A4(2) G4(2) /
+                  A4(3) G4(3) F4(6) — the long fall home on the bone.
+     robbers      E major, 99 BPM — E B C#m7 A, the delayed clean-guitar
+                  arpeggio in eighths: B4 E5 D#5 B4 G#4 B4 E5 D#5 /
+                  B4 D#5 C#5 B4 F#4 B4 D#5 C#5 / G#4 E5 D#5 B4 G#4 B4 C#5 B4 /
+                  G#5(3) F#5(3) E5(4) D#5(2) B4(4) — "now everybody's dead",
+                  ringing out into the ping-pong echo.
    E / a click on the deck cycles the crate 0 → 1 → 2 → 0; the picker names a
    sleeve outright, and she draws one at random (never the side that just
    played). Each side lasts 45 s.
    ===================================================================== */
 AudioEngine.VINYL_TRACKS = [
   {
-    /* The 1975 — a slow D-major sway. A lush chorus lead over a steady
-       eighth-note pad; the hook is the "Do you think I have forgotten"
-       chorus line, F#5 F#5 E5 D5 falling in eighths and resolving
-       E5 F#5 D5 over Dmaj7 Bm7 Gmaj7 A6 */
+    /* The 1975 — the soaring "About You" chorus over Dmaj7 Bm7 Gmaj7 A6: a
+       driving eighth-note bass (D2 B1 G1 A1) under a wide chorus lead that
+       climbs to A5 in the third bar. Dream-pop wall of sound: pulse on 2,
+       soft kick on all four beats, a soft brush on 2 and 4. */
     id: 'about-you', label: 'About You', title: 'About You', artist: 'The 1975',
     bpm: 96, key: 'D major', voice: 'dreamy',
     chords: [
@@ -5046,33 +5181,35 @@ AudioEngine.VINYL_TRACKS = [
       { name: 'Gmaj7', root: 'G2', tones: ['G2', 'B2', 'D3', 'F#3'] },
       { name: 'A6', root: 'A2', tones: ['A2', 'C#3', 'E3', 'F#3'] }
     ],
-    bass: ['D2', 'B1', 'G2', 'A2'],
-    bassSteps: [0, 8], bassHold: 6, bassPeak: 0.05,
-    /* 64 sixteenths of the real chorus line. An eighth note is written as a
-       name held for two steps with a rest beside it, so every onset and every
-       length below is exactly the record's */
+    bass: ['D2', 'B1', 'G1', 'A1'],
+    bassSteps: [0, 2, 4, 6, 8, 10, 12, 14], bassHold: 2, bassPeak: 0.07,
+    /* 64 sixteenths of the chorus riff: F#5(4) E5(2) D5(4) A4 B4 D5 /
+       F#5(4) E5(2) D5(6) B4(4) / A5(4) F#5(2) E5(4) D5 B4 D5 /
+       E5(4) F#5(4) D5(8). A number is the note's length in steps, 0 is a
+       rest, so an eighth is a name held two with a rest beside it. */
     lead: [
-      /* bar 1 — Dmaj7 "Do you think I have for-" (eighths, falling) */
-      ['F#5', 2], 0, ['F#5', 2], 0, ['E5', 2], 0, ['D5', 2], 0,
+      /* bar 1 — Dmaj7: F#5 E5 D5 falling, then A4 B4 D5 back up */
+      ['F#5', 4], 0, 0, 0, ['E5', 2], 0, ['D5', 4], 0,
       0, 0, ['A4', 2], 0, ['B4', 2], 0, ['D5', 2], 0,
-      /* bar 2 — Bm7 "-got-ten..." */
-      ['E5', 3], 0, 0, ['D5', 3], 0, 0, ['B4', 4], 0,
-      0, 0, 0, 0, 0, 0, 0, 0,
-      /* bar 3 — Gmaj7 "Do you think I have for-" again */
-      ['F#5', 2], 0, ['F#5', 2], 0, ['E5', 2], 0, ['D5', 2], 0,
-      0, 0, ['A4', 2], 0, ['B4', 2], 0, ['D5', 2], 0,
-      /* bar 4 — A6 "-got-ten a-bout you", the long D5 under the last word */
-      ['E5', 3], 0, 0, ['F#5', 3], 0, 0, ['D5', 6], 0,
-      0, 0, 0, 0, 0, 0, 0, 0
+      /* bar 2 — Bm7: F#5 E5 held into the long D5, then B4 */
+      ['F#5', 4], 0, 0, 0, ['E5', 2], 0, ['D5', 6], 0,
+      0, 0, 0, 0, ['B4', 4], 0, 0, 0,
+      /* bar 3 — Gmaj7: the climb — A5 F#5, then E5 D5 B4 D5 */
+      ['A5', 4], 0, 0, 0, ['F#5', 2], 0, ['E5', 4], 0,
+      0, 0, ['D5', 2], 0, ['B4', 2], 0, ['D5', 2], 0,
+      /* bar 4 — A6: E5 F#5 and the whole bar of D5 under the last word */
+      ['E5', 4], 0, 0, 0, ['F#5', 4], 0, 0, 0,
+      ['D5', 8], 0, 0, 0, 0, 0, 0, 0
     ],
     pad: 0.06, leadPeak: 0.34,
     pulse: 2, pulseGain: 0.34, strum: 0.018,   /* a steady eighth-note pad   */
-    kick: 0.09, hat: 0.016, snare: 0, gate: 1
+    kick: 0.09, hat: 0.016, snare: 0.028, gate: 1
   },
   {
-    /* Pamungkas — an unhurried F-major ballad on a warm Rhodes; the hook is
-       "have I ever told you / I want you to the bone" over Fmaj7 C/E Dm7
-       Bbmaj7 */
+    /* Pamungkas — the warm F-major ballad on a chorus Rhodes: "have I ever
+       told you / I want you to the bone" over Fmaj7 C/E Dm7 Bbmaj7. The
+       syncopation is the hook: the vocal pushes off the beat (· · · A4 C5 ·
+       C5…) and bar 4 falls home on the long F4. Syncopated bass, soft brush. */
     id: 'to-the-bone', label: 'To the Bone', title: 'To the Bone', artist: 'Pamungkas',
     bpm: 78, key: 'F major', voice: 'rhodes',
     chords: [
@@ -5082,28 +5219,32 @@ AudioEngine.VINYL_TRACKS = [
       { name: 'Bbmaj7', root: 'Bb2', tones: ['Bb2', 'D3', 'F3', 'A3'] }
     ],
     bass: ['F2', 'E2', 'D2', 'Bb1'],
-    bassSteps: [0, 8], bassHold: 6, bassPeak: 0.05,
+    bassSteps: [0, 6, 8, 14], bassHold: 3, bassPeak: 0.06,
+    /* 64 sixteenths of the chorus: the phrase as it is sung, off the beat */
     lead: [
-      /* bar 1 — Fmaj7 "Have I e-ver told you...": the C5 drop to A4 */
-      0, 0, ['C5', 2], 0, ['C5', 2], 0, ['B4', 2], 0,
-      ['A4', 2], 0, ['G4', 2], 0, ['A4', 4], 0, 0, 0,
-      /* bar 2 — C/E "I want you to the bone...": down to F4 and back */
-      0, 0, ['A4', 2], 0, ['G4', 2], 0, ['F4', 2], 0,
-      ['G4', 2], 0, ['A4', 2], 0, ['G4', 4], 0, 0, 0,
+      /* bar 1 — Fmaj7 "Have I e-ver told you, I want you..." */
+      0, 0, 0, 'A4', 'C5', 0, ['C5', 2], 0,
+      ['B4', 2], 0, ['A4', 2], 0, ['G4', 2], 0, ['A4', 2], 0,
+      /* bar 2 — C/E "...to the bone": down to F4 and back up */
+      0, 0, 0, 'G4', 'A4', 0, ['A4', 2], 0,
+      ['G4', 2], 0, ['F4', 2], 0, ['G4', 2], 0, ['A4', 2], 0,
       /* bar 3 — Dm7 "Have I e-ver told you, I want you": the climb to D5 */
-      0, 0, ['F4', 2], 0, ['G4', 2], 0, ['A4', 2], 0,
-      ['C5', 2], 0, ['D5', 2], 0, ['C5', 2], 0, ['A4', 2], 0,
-      /* bar 4 — Bbmaj7 "to the bone": the long fall home on F4 */
-      ['G4', 3], 0, 0, ['F4', 3], 0, 0, ['G4', 2], 0,
-      ['F4', 6], 0, 0, 0, 0, 0, 0, 0
+      0, 0, 'F4', 'G4', ['A4', 2], 0, ['C5', 2], 0,
+      ['D5', 3], 0, 0, 'C5', ['A4', 2], 0, ['G4', 2], 0,
+      /* bar 4 — Bbmaj7 "to the bone": A4 G4 into the long F4 */
+      ['A4', 3], 0, 0, ['G4', 3], 0, 0, ['F4', 6], 0,
+      0, 0, 0, 0, 0, 0, 0, 0
     ],
     pad: 0.06, leadPeak: 0.34,
     pulse: 4, pulseGain: 0.46, strum: 0.01,     /* warm, pulsing on the beat */
-    kick: 0.08, hat: 0.012, snare: 0, gate: 1
+    kick: 0.08, hat: 0.012, snare: 0.022, gate: 1
   },
   {
-    /* The 1975 — the shimmering E-major riff on a plucked guitar, a brush on
-       beats 2 and 4, over E B C#m7 A */
+    /* The 1975 — the delayed clean-guitar arpeggio of "Robbers" over
+       E B C#m7 A: B4 E5 D#5 B4 G#4 B4 in eighths, answered from B in bar 2,
+       the riff again on C#m7, then the drop to A ("now everybody's dead").
+       The dotted-eighth echo on the lead bus is half of the sound. Crisp
+       brush on beats 2 and 4, eighths in the bass. */
     id: 'robbers', label: 'Robbers', title: 'Robbers', artist: 'The 1975',
     bpm: 99, key: 'E major', voice: 'pluck',
     chords: [
@@ -5113,24 +5254,25 @@ AudioEngine.VINYL_TRACKS = [
       { name: 'A', root: 'A2', tones: ['A2', 'C#3', 'E3'] }
     ],
     bass: ['E2', 'B1', 'C#2', 'A2'],
-    bassSteps: [0, 8], bassHold: 4, bassPeak: 0.05,
+    bassSteps: [0, 4, 8, 12], bassHold: 3, bassPeak: 0.065,
+    /* 64 sixteenths of the riff: eight eighths a bar, two steps each */
     lead: [
-      /* bar 1 — E: the riff, E5 B4 G#4 B4 D#5 B4 G#4 B4 in eighths */
-      ['E5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
-      ['D#5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
-      /* bar 2 — B: the riff answered from B, D#5 B4 F#4 B4 then C#5 */
-      ['D#5', 2], 0, ['B4', 2], 0, ['F#4', 2], 0, ['B4', 2], 0,
-      ['C#5', 2], 0, ['B4', 2], 0, ['F#4', 2], 0, ['B4', 2], 0,
-      /* bar 3 — C#m7: the opening riff again */
-      ['E5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
-      ['D#5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
-      /* bar 4 — A: "now ev-ery-bo-dy's dead", G#5 F#5 E5 B4 */
+      /* bar 1 — E: B4 E5 D#5 B4 G#4 B4 E5 D#5 */
+      ['B4', 2], 0, ['E5', 2], 0, ['D#5', 2], 0, ['B4', 2], 0,
+      ['G#4', 2], 0, ['B4', 2], 0, ['E5', 2], 0, ['D#5', 2], 0,
+      /* bar 2 — B: B4 D#5 C#5 B4 F#4 B4 D#5 C#5 */
+      ['B4', 2], 0, ['D#5', 2], 0, ['C#5', 2], 0, ['B4', 2], 0,
+      ['F#4', 2], 0, ['B4', 2], 0, ['D#5', 2], 0, ['C#5', 2], 0,
+      /* bar 3 — C#m7: G#4 E5 D#5 B4 G#4 B4 C#5 B4 */
+      ['G#4', 2], 0, ['E5', 2], 0, ['D#5', 2], 0, ['B4', 2], 0,
+      ['G#4', 2], 0, ['B4', 2], 0, ['C#5', 2], 0, ['B4', 2], 0,
+      /* bar 4 — A: G#5 F#5 and the long E5, then D#5 down to B4 */
       ['G#5', 3], 0, 0, ['F#5', 3], 0, 0, ['E5', 4], 0,
-      0, 0, ['B4', 4], 0, 0, 0, 0, 0
+      0, 0, ['D#5', 2], 0, ['B4', 4], 0, 0, 0
     ],
     pad: 0.06, leadPeak: 0.34,
     pulse: 4, pulseGain: 0.4, strum: 0.006,     /* a tight strum on the beat */
-    kick: 0.1, hat: 0.018, snare: 0.03, gate: 1
+    kick: 0.1, hat: 0.018, snare: 0.034, gate: 1
   }
 ];
 
