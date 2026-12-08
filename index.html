@@ -3929,7 +3929,7 @@ const AudioEngine = {
   vinylAudioSrc: '',          /* which file it is holding right now        */
   vinylAudioOk: false,        /* this side belongs to the file, not the synth */
   vinylAudioPending: false,   /* play() is in flight: the synth holds back */
-  vinylAudioBlocked: false,   /* autoplay refused — retried on the next drop */
+  vinylAudioBlocked: false,   /* autoplay refused — retried on the next gesture */
   vinylAudioBad: {},          /* src -> why it failed (404, codec, net)    */
   vinylAudioVolume: 0,        /* its volume now, 0 .. VINYL_AUDIO_VOLUME   */
   vinylAudioMisses: 0,        /* files that never arrived (diagnostics)    */
@@ -4792,7 +4792,7 @@ const AudioEngine = {
       el.preload = 'auto';
       el.crossOrigin = 'anonymous';
       el.loop = false;
-      el.volume = 0;                /* the fade-up happens in startVinylAudio */
+      el.volume = 0;                /* the level is set in startVinylAudio */
       el.muted = false;
       if ('playsInline' in el) el.playsInline = true;
       el.src = src;
