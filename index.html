@@ -6294,7 +6294,9 @@ const HUD = {
     const m = this.rowMetrics();
     const hud = this.els.hud || document.getElementById('hud');
     if (hud && hud.style) {
-      hud.style.flexWrap = 'nowrap';
+      /* one row whenever the strings can be made to fit; on a phone so narrow
+         that even the smallest scale overflows, wrapping is the honest answer */
+      hud.style.flexWrap = m.fitted ? 'nowrap' : 'wrap';
       hud.style.fontSize = m.scale < 0.995 ? (11 * m.scale).toFixed(2) + 'px' : '';
       hud.style.gap = m.scale < 0.82 ? '5px' : '';
     }
