@@ -52,6 +52,14 @@
   #modeGroup .px-btn{min-width:86px;}
   #hud .label{font-size:9px; opacity:.62; letter-spacing:1px;}
   #speedGroup .px-btn{min-width:34px;}
+  /* Language switcher: four compact pills on the footer and on the title card.
+     Spanish and French labels are wider than the English ones, so the bar is
+     re-measured by HUD.fitRow() on every switch and shrunk to stay on one row. */
+  #langGroup{gap:4px !important;}
+  .lang-btn{min-width:0 !important; padding:4px 5px 3px !important; font-size:9.5px !important; letter-spacing:.6px;}
+  .lang-btn.active{background:linear-gradient(180deg,#c98b46,#9a6330); border-color:#ffd79a; color:#2a1c10;}
+  #startLangs{display:flex; align-items:center; justify-content:center; gap:6px; margin:12px 0 0;}
+  #startLangs .label{font-size:9px; letter-spacing:1.2px; opacity:.66;}
 
   /* ---------- Drawer ----------------------------------------------------
      Anchored 96px off the bottom of the viewport and re-measured against the
@@ -236,38 +244,46 @@
 <canvas id="game"></canvas>
 
 <div id="hud" class="pixel-panel">
+  <div class="group" id="langGroup">
+    <span class="label" data-i18n="hud.lang">Language</span>
+    <button class="px-btn tiny lang-btn" data-lang="en" title="English">EN</button>
+    <button class="px-btn tiny lang-btn" data-lang="es" title="Español">ES</button>
+    <button class="px-btn tiny lang-btn" data-lang="fr" title="Français">FR</button>
+    <button class="px-btn tiny lang-btn" data-lang="zh" title="简体中文">中文</button>
+  </div>
+  <div class="divider"></div>
   <div class="group" id="modeGroup">
-    <button class="px-btn active" data-mode="decorate" title="Decorating (1)">Decorate</button>
-    <button class="px-btn" data-mode="chaos" title="Chaos / Nudge (2)">Chaos</button>
-    <button class="px-btn" data-mode="observe" title="Observe — hide HUD (3)">Observe</button>
-    <button class="px-btn" data-mode="photo" title="Photo Mode — download PNG (4)">Photo</button>
+    <button class="px-btn active" data-mode="decorate" data-i18n="hud.decorate" data-i18n-title="tip.decorate">Decorate</button>
+    <button class="px-btn" data-mode="chaos" data-i18n="hud.chaos" data-i18n-title="tip.chaos">Chaos</button>
+    <button class="px-btn" data-mode="observe" data-i18n="hud.observe" data-i18n-title="tip.observe">Observe</button>
+    <button class="px-btn" data-mode="photo" data-i18n="hud.photo" data-i18n-title="tip.photo">Photo</button>
   </div>
   <div class="divider"></div>
   <div class="group">
-    <button class="px-btn" id="btnRotate" title="Rotate held item (R)">Rotate</button>
-    <button class="px-btn" id="btnToggle" title="Toggle state (E)">State</button>
-    <button class="px-btn" id="btnDelete" title="Remove held item (X)">Remove</button>
-    <button class="px-btn" id="btnDrawer" title="Furniture &amp; plant drawer (Tab)">Drawer</button>
+    <button class="px-btn" id="btnRotate" data-i18n="hud.rotate" data-i18n-title="tip.rotate">Rotate</button>
+    <button class="px-btn" id="btnToggle" data-i18n="hud.state" data-i18n-title="tip.state">State</button>
+    <button class="px-btn" id="btnDelete" data-i18n="hud.remove" data-i18n-title="tip.remove">Remove</button>
+    <button class="px-btn" id="btnDrawer" data-i18n="hud.drawer" data-i18n-title="tip.drawer">Drawer</button>
   </div>
   <div class="divider"></div>
   <div class="group" id="speedGroup">
-    <span class="label">SPD</span>
-    <button class="px-btn tiny" data-speed="0" title="Pause (Space)">II</button>
+    <span class="label" data-i18n="hud.spd">SPD</span>
+    <button class="px-btn tiny" data-speed="0" data-i18n-title="tip.pause">II</button>
     <button class="px-btn tiny active" data-speed="1" title="1x">1x</button>
     <button class="px-btn tiny" data-speed="2" title="2x">2x</button>
     <button class="px-btn tiny" data-speed="4" title="4x">4x</button>
   </div>
   <div class="divider"></div>
   <div class="group" id="mpGroup">
-    <button class="px-btn tiny" id="btnMP" title="Multiplayer / room code">
-      <span id="mpPill"><span class="dot" id="mpDot"></span><span id="mpLabel">MULTIPLAYER</span><span class="mp-count" id="mpCount">1</span></span>
+    <button class="px-btn tiny" id="btnMP" data-i18n-title="tip.mp">
+      <span id="mpPill"><span class="dot" id="mpDot"></span><span id="mpLabel" data-i18n="hud.multiplayer">MULTIPLAYER</span><span class="mp-count" id="mpCount">1</span></span>
     </button>
   </div>
   <div class="divider"></div>
   <div class="group">
-    <button class="px-btn tiny" id="btnSound" title="Sound on/off">SND</button>
-    <button class="px-btn tiny" id="btnDebug" title="Debug overlay (D)">DBG</button>
-    <button class="px-btn tiny" id="btnReset" title="Reset room &amp; roommate memory (asks first)">RESET</button>
+    <button class="px-btn tiny" id="btnSound" data-i18n="hud.snd" data-i18n-title="tip.sound">SND</button>
+    <button class="px-btn tiny" id="btnDebug" data-i18n="hud.dbg" data-i18n-title="tip.debug">DBG</button>
+    <button class="px-btn tiny" id="btnReset" data-i18n="hud.reset" data-i18n-title="tip.reset">RESET</button>
   </div>
 </div>
 
@@ -277,46 +293,46 @@
 </div>
 
 <div id="speech"></div>
-<button id="npcChip" class="px-btn tiny" title="Interact (or double-click her)">INTERACT</button>
-<div id="npcMenu" class="pixel-panel" aria-label="Roommate interactions">
-  <div class="npc-head"><canvas class="npc-avatar" id="npcAvatar" width="46" height="60"></canvas><div><h3 id="npcTitle">ROOMMATE</h3><div class="npc-sub" id="npcStatus">at home · chill</div></div></div>
+<button id="npcChip" class="px-btn tiny" data-i18n="npc.interact" data-i18n-title="npc.interact" data-i18n-aria="npc.interact">INTERACT</button>
+<div id="npcMenu" class="pixel-panel" data-i18n-aria="npc.panelAlt" aria-label="Roommate interactions">
+  <div class="npc-head"><canvas class="npc-avatar" id="npcAvatar" width="46" height="60"></canvas><div><h3 id="npcTitle" data-i18n="npc.title">ROOMMATE</h3><div class="npc-sub" id="npcStatus">at home · chill</div></div></div>
   <p id="npcPrompt">Hey. What's up?</p>
   <div id="npcActions">
-    <button class="px-btn" data-npc-action="talk">Talk</button>
-    <button class="px-btn" data-npc-action="invite">Hang Out</button>
-    <button class="px-btn" data-npc-action="gift">Gift</button>
-    <button class="px-btn" data-npc-action="apologize">Apologize</button>
-    <button class="px-btn" data-npc-action="prank">Prank</button>
+    <button class="px-btn" data-npc-action="talk" data-i18n="npc.talk">Talk</button>
+    <button class="px-btn" data-npc-action="invite" data-i18n="npc.invite">Hang Out</button>
+    <button class="px-btn" data-npc-action="gift" data-i18n="npc.gift">Gift</button>
+    <button class="px-btn" data-npc-action="apologize" data-i18n="npc.apologize">Apologize</button>
+    <button class="px-btn" data-npc-action="prank" data-i18n="npc.prank">Prank</button>
   </div>
   <div class="meters">
-    <span>Friend</span><div class="meter"><i id="npcBondBar" style="width:50%"></i></div><span id="npcBondValue">50%</span>
-    <span>Irrit</span><div class="meter irr"><i id="npcIrritationBar" style="width:0%"></i></div><span id="npcIrritationValue">0%</span>
+    <span data-i18n="npc.friend">Friend</span><div class="meter"><i id="npcBondBar" style="width:50%"></i></div><span id="npcBondValue">50%</span>
+    <span data-i18n="npc.irritation">Irrit</span><div class="meter irr"><i id="npcIrritationBar" style="width:0%"></i></div><span id="npcIrritationValue">0%</span>
   </div>
-  <button class="px-btn tiny npc-close" data-npc-action="close">Leave her be</button>
+  <button class="px-btn tiny npc-close" data-npc-action="close" data-i18n="npc.leave">Leave her be</button>
 </div>
 
-<div id="visitorBar" class="pixel-panel" aria-label="Visitor interactions">
+<div id="visitorBar" class="pixel-panel" data-i18n-aria="vis.title" aria-label="Visitor interactions">
   <span class="who" id="visitorWho">VISITOR</span>
-  <button class="px-btn" data-visitor-action="wave">Wave</button>
-  <button class="px-btn" data-visitor-action="emote">Send Emote</button>
-  <button class="px-btn" data-visitor-action="chat">Quick Chat</button>
-  <button class="px-btn" data-visitor-action="highfive">High-Five</button>
-  <button class="px-btn" data-visitor-action="close">×</button>
+  <button class="px-btn" data-visitor-action="wave" data-i18n="vis.wave">Wave</button>
+  <button class="px-btn" data-visitor-action="emote" data-i18n="vis.emote">Send Emote</button>
+  <button class="px-btn" data-visitor-action="chat" data-i18n="vis.chat">Quick Chat</button>
+  <button class="px-btn" data-visitor-action="highfive" data-i18n="vis.hi5">High-Five</button>
+  <button class="px-btn" data-visitor-action="close" data-i18n-title="vis.close">×</button>
 </div>
 
 <div id="mpPanel" class="pixel-panel" aria-label="Multiplayer room">
-  <h4>Multiplayer · Room Code</h4>
+  <h4 data-i18n="mp.title">Multiplayer · Room Code</h4>
   <div class="mp-row">
     <span class="mp-code" id="mpCode">----</span>
-    <button class="px-btn" id="mpCopy">Copy Invite Link</button>
-    <button class="px-btn" id="mpLeave">Leave</button>
+    <button class="px-btn" id="mpCopy" data-i18n="mp.copy">Copy Invite Link</button>
+    <button class="px-btn" id="mpLeave" data-i18n="mp.leave">Leave</button>
   </div>
   <div class="mp-me">
-    <canvas class="mp-preview" id="mpPreview" width="26" height="34" aria-label="Your avatar preview"></canvas>
+    <canvas class="mp-preview" id="mpPreview" width="26" height="34" data-i18n-aria="mp.avatarAlt"></canvas>
     <div>
-      <label for="mpName">Your name · your outfit</label>
+      <label for="mpName" data-i18n="mp.nameLabel">Your name · your outfit</label>
       <div class="mp-row" style="margin-bottom:0">
-        <input id="mpName" class="mp-name" maxlength="12" placeholder="YOU" aria-label="Your display name">
+        <input id="mpName" class="mp-name" maxlength="12" placeholder="YOU" data-i18n-ph="mp.namePh" data-i18n-aria="mp.namePh">
         <button class="px-btn tiny" id="mpLookPrev" title="Previous outfit">◀</button>
         <span class="mp-looktag" id="mpLookTag">LOOK 1</span>
         <button class="px-btn tiny" id="mpLookNext" title="Next outfit">▶</button>
@@ -324,9 +340,9 @@
     </div>
   </div>
   <div class="mp-row">
-    <input id="mpJoinInput" maxlength="8" placeholder="CODE" aria-label="Room code to join">
-    <button class="px-btn" id="mpJoin">Join Room</button>
-    <button class="px-btn" id="mpNew" title="Roll a fresh room code">New Code</button>
+    <input id="mpJoinInput" maxlength="8" placeholder="CODE" data-i18n-ph="mp.codePh" aria-label="Room code to join">
+    <button class="px-btn" id="mpJoin" data-i18n="mp.join">Join Room</button>
+    <button class="px-btn" id="mpNew" data-i18n="mp.newCode">New Code</button>
   </div>
   <div class="mp-note" id="mpNote">Peer-to-peer, no server. Share the link — visitors walk into the same apartment.</div>
   <div class="mp-list" id="mpList"></div>
@@ -334,31 +350,35 @@
 </div>
 <div id="toasts"></div>
 <div id="debug" class="pixel-panel">
-  <h4>Roommate Telemetry</h4>
+  <h4 data-i18n="dbg.title">Roommate Telemetry</h4>
   <div id="debugStats"></div>
-  <h4 style="margin-top:8px">Memory / Emotion Log</h4>
+  <h4 style="margin-top:8px" data-i18n="dbg.logTitle">Memory / Emotion Log</h4>
   <div id="debugLog"></div>
 </div>
-<div id="hint">
-  <b>Wheel</b> zoom &nbsp;·&nbsp; <b>drag</b> pan &nbsp;·&nbsp; <b>click</b> items<br>
-  <b>R</b> rotate &nbsp;·&nbsp; <b>E</b> state &nbsp;·&nbsp; <b>Space</b> pause &nbsp;·&nbsp; <b>D</b> debug
-</div>
+<div id="hint" data-i18n="hint.line1"></div>
 
 <div id="start">
   <div id="startCard" class="pixel-panel">
-    <h1>TINY ROOM</h1>
-    <h2>Reactive Roommate</h2>
-    <p>A botanical lo-fi apartment. Your roommate keeps to a routine — coffee, plants, vinyl,
+    <h1 data-i18n="start.title">TINY ROOM</h1>
+    <h2 data-i18n="start.sub">Reactive Roommate</h2>
+    <p data-i18n="start.blurb">A botanical lo-fi apartment. Your roommate keeps to a routine — coffee, plants, vinyl,
        the sunny window. Move their things and watch what happens.</p>
     <div class="keys">
-      <b>Drag an item</b><span>pick it up &amp; place it somewhere else</span>
-      <b>R / E</b><span>rotate, or toggle lamp / tap / plant state</span>
-      <b>Click her</b><span>she reacts right away — double-click for Talk / Gift / Prank</span>
-      <b>Chaos mode</b><span>one click nudge · double-click hides an item</span>
-      <b>Multiplayer</b><span>share a room code — visitors walk in live</span>
-      <b>D</b><span>debug: vision cone, A* path, memory ghosts</span>
+      <b data-i18n="start.k.drag">Drag an item</b><span data-i18n="start.v.drag">pick it up &amp; place it somewhere else</span>
+      <b data-i18n="start.k.re">R / E</b><span data-i18n="start.v.re">rotate, or toggle lamp / tap / plant state</span>
+      <b data-i18n="start.k.her">Click her</b><span data-i18n="start.v.her">she reacts right away — double-click for Talk / Gift / Prank</span>
+      <b data-i18n="start.k.chaos">Chaos mode</b><span data-i18n="start.v.chaos">one click nudge · double-click hides an item</span>
+      <b data-i18n="start.k.mp">Multiplayer</b><span data-i18n="start.v.mp">share a room code — visitors walk in live</span>
+      <b data-i18n="start.k.d">D</b><span data-i18n="start.v.d">debug: vision cone, A* path, memory ghosts</span>
     </div>
-    <p class="blink" style="margin-top:14px; color:#ffd39a;">▶ click anywhere to begin</p>
+    <div id="startLangs">
+      <span class="label" data-i18n="start.lang">Language</span>
+      <button class="px-btn tiny lang-btn" data-lang="en" title="English">EN</button>
+      <button class="px-btn tiny lang-btn" data-lang="es" title="Español">ES</button>
+      <button class="px-btn tiny lang-btn" data-lang="fr" title="Français">FR</button>
+      <button class="px-btn tiny lang-btn" data-lang="zh" title="简体中文">中文</button>
+    </div>
+    <p class="blink" style="margin-top:14px; color:#ffd39a;" data-i18n="start.begin">▶ click anywhere to begin</p>
   </div>
 </div>
 
@@ -661,6 +681,1036 @@ const IsoEngine = {
   }
 };
 /* =====================================================================
+   3b. I18N — one dictionary, four languages, no reload
+   Every visible string in the apartment (HUD chips, drawer tooltips, the
+   40 furniture names, her dialogue pools, memory echoes, the pill menu and
+   the multiplayer panel) resolves through I18N.t(key, vars) / I18N.pool().
+   English is the source of truth and the fallback: a key that is missing
+   in the active language falls back to English, and a key that is missing
+   everywhere returns the key itself, so nothing ever renders as blank.
+   The choice is sticky (localStorage tiny_room_lang_v1) and defaults to the
+   browser's own language when that is one we speak.
+   ===================================================================== */
+const I18N_KEY = 'tiny_room_lang_v1';
+const I18N_LANGS = [
+  { id: 'en', code: 'EN', name: 'English' },
+  { id: 'es', code: 'ES', name: 'Español' },
+  { id: 'fr', code: 'FR', name: 'Français' },
+  { id: 'zh', code: '中文', name: '简体中文' }
+];
+const I18N_TEXT = { en: {}, es: {}, fr: {}, zh: {} };
+const I18N = {
+  KEY: I18N_KEY,
+  LANGS: I18N_LANGS,
+  TEXT: I18N_TEXT,
+  lang: 'en',
+  ids: ['en', 'es', 'fr', 'zh'],
+
+  /* ---- pick a language before the player touches anything ------------- */
+  detect() {
+    try {
+      const saved = (typeof localStorage !== 'undefined' && localStorage.getItem) ? localStorage.getItem(I18N_KEY) : null;
+      if (saved && this.ids.indexOf(saved) >= 0) return saved;
+    } catch (e) { /* private mode — fall through to the browser */ }
+    let tag = '';
+    try {
+      if (typeof navigator !== 'undefined' && navigator) {
+        tag = String(navigator.language || (navigator.languages && navigator.languages[0]) || '');
+      }
+    } catch (e) { tag = ''; }
+    const low = tag.toLowerCase();
+    if (low.indexOf('zh') === 0) return 'zh';
+    if (low.indexOf('es') === 0) return 'es';
+    if (low.indexOf('fr') === 0) return 'fr';
+    return 'en';
+  },
+  init() {
+    this.lang = this.detect();
+    this.apply();
+    return this.lang;
+  },
+  /* ---- lookups --------------------------------------------------------- */
+  dict(lang) { return I18N_TEXT[lang || this.lang] || I18N_TEXT.en; },
+  raw(key, lang) {
+    const d = this.dict(lang);
+    if (d && d[key] !== undefined) return d[key];
+    const en = I18N_TEXT.en;
+    if (en && en[key] !== undefined) return en[key];
+    return undefined;
+  },
+  has(key, lang) { return this.raw(key, lang) !== undefined; },
+  /* template interpolation: {item}, {name}, {time}, {reason}, … */
+  fmt(str, vars) {
+    if (!vars) return str;
+    return String(str).replace(/\{(\w+)\}/g, (all, k) => (vars[k] === undefined || vars[k] === null) ? all : String(vars[k]));
+  },
+  t(key, vars) {
+    const v = this.raw(key);
+    if (v === undefined) return String(key);
+    if (Array.isArray(v)) return this.fmt(v[0], vars);
+    return this.fmt(v, vars);
+  },
+  /* a localized *pool* of lines; the English array stays in the code as the
+     fallback so a half-translated build still speaks, never crashes        */
+  pool(key, fallback) {
+    const v = this.raw(key);
+    if (Array.isArray(v) && v.length) return v;
+    if (typeof v === 'string' && v) return [v];
+    return fallback || [key];
+  },
+  line(key, fallback) {
+    const v = this.raw(key);
+    if (typeof v === 'string' && v) return v;
+    if (Array.isArray(v) && v.length) return v[0];
+    return fallback === undefined ? String(key) : fallback;
+  },
+  /* ---- vocabulary ------------------------------------------------------ */
+  furn(type) {
+    if (!type) return '';
+    const v = this.raw('furn.' + type);
+    if (v !== undefined) return String(v);
+    const d = (typeof FURN !== 'undefined' && FURN) ? FURN[type] : null;
+    return (d && d.label) ? d.label : String(type);
+  },
+  furnOf(o) { return this.furn(o && o.type ? o.type : o); },
+  cat(id) { return this.line('cat.' + id, id); },
+  st(name) { return this.line('state.' + name, name); },
+  reason(code) { return this.line('reason.' + String(code || '').replace(/\s+/g, '_'), code || ''); },
+  mood(name) { return this.line('mood.' + name, name); },
+  activity(name) { return this.line('act.' + name, name); },
+  langLabel(id) {
+    for (const l of I18N_LANGS) if (l.id === id) return l.code;
+    return 'EN';
+  },
+  /* ---- switching: DOM, HUD metrics, panels, the whole room -------------
+     Nothing reloads. The static markup is re-painted from the dictionary,
+     the footer is re-measured (Spanish and French are wider, so the chips
+     would otherwise wrap or clip) and every open panel is re-anchored.     */
+  set(lang) {
+    const next = this.ids.indexOf(lang) >= 0 ? lang : 'en';
+    const changed = next !== this.lang;
+    this.lang = next;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.setItem) localStorage.setItem(I18N_KEY, next);
+    } catch (e) { /* storage may be unavailable — the session still switches */ }
+    this.apply();
+    if (typeof HUD !== 'undefined' && HUD) {
+      if (HUD.i18nSync) HUD.i18nSync();
+      if (HUD.anchorPanels) HUD.anchorPanels();
+    }
+    if (typeof InteractionUI !== 'undefined' && InteractionUI && InteractionUI.refresh) InteractionUI.refresh();
+    if (typeof Multiplayer !== 'undefined' && Multiplayer) {
+      if (Multiplayer.updatePill) Multiplayer.updatePill();
+      if (Multiplayer.updatePanel) Multiplayer.updatePanel();
+      if (Multiplayer.updateList) Multiplayer.updateList();
+    }
+    if (typeof DebugOverlay !== 'undefined' && DebugOverlay && DebugOverlay.on && DebugOverlay.render) DebugOverlay.render();
+    return { lang: this.lang, changed };
+  },
+  /* ---- static DOM: [data-i18n] text, -title, -ph, active pill ---------- */
+  apply(root) {
+    try {
+      if (typeof document === 'undefined') return this.lang;
+      if (document.documentElement) document.documentElement.lang = this.lang === 'zh' ? 'zh-Hans' : this.lang;
+      const scope = (root && root.querySelectorAll) ? root : document;
+      if (!scope || !scope.querySelectorAll) return this.lang;
+      for (const el of scope.querySelectorAll('[data-i18n]')) {
+        const k = el.getAttribute && el.getAttribute('data-i18n');
+        if (k) el.textContent = this.t(k);
+      }
+      for (const el of scope.querySelectorAll('[data-i18n-title]')) {
+        const k = el.getAttribute('data-i18n-title');
+        if (k) el.title = this.t(k);
+      }
+      for (const el of scope.querySelectorAll('[data-i18n-ph]')) {
+        const k = el.getAttribute('data-i18n-ph');
+        if (k) el.placeholder = this.t(k);
+      }
+      for (const el of scope.querySelectorAll('[data-i18n-aria]')) {
+        const k = el.getAttribute('data-i18n-aria');
+        if (k) { try { el.setAttribute('aria-label', this.t(k)); } catch (e) { /* older DOM */ } }
+      }
+      for (const b of scope.querySelectorAll('[data-lang]')) {
+        const on = b.getAttribute('data-lang') === this.lang;
+        if (b.classList) b.classList.toggle('active', on);
+      }
+    } catch (e) { /* a decorative pass must never break the room */ }
+    return this.lang;
+  }
+};
+/* =====================================================================
+   3c. THE DICTIONARY — English is the reference; every other language
+   must define the same keys (the smoke test walks I18N_TEXT.en and proves
+   it, so a missing translation can never ship as a blank label).
+   ===================================================================== */
+Object.assign(I18N_TEXT.en, {
+  /* --- footer chips + their tooltips --- */
+  'hud.decorate': 'Decorate', 'hud.chaos': 'Chaos', 'hud.observe': 'Observe', 'hud.photo': 'Photo',
+  'hud.rotate': 'Rotate', 'hud.state': 'State', 'hud.remove': 'Remove', 'hud.drawer': 'Drawer',
+  'hud.spd': 'SPD', 'hud.multiplayer': 'MULTIPLAYER', 'hud.snd': 'SND', 'hud.dbg': 'DBG',
+  'hud.reset': 'RESET', 'hud.lang': 'Language',
+  'tip.decorate': 'Decorating (1)', 'tip.chaos': 'Chaos / Nudge (2)', 'tip.observe': 'Observe — hide HUD (3)',
+  'tip.photo': 'Photo Mode — download PNG (4)', 'tip.rotate': 'Rotate held item (R)',
+  'tip.state': 'Toggle state (E)', 'tip.remove': 'Remove held item (X)',
+  'tip.drawer': 'Furniture & plant drawer (Tab)', 'tip.pause': 'Pause (Space)',
+  'tip.sound': 'Sound on/off', 'tip.debug': 'Debug overlay (D)',
+  'tip.reset': 'Reset room & roommate memory (asks first)', 'tip.mp': 'Multiplayer / room code',
+  'tip.lang': 'Language · English, Español, Français, 中文',
+  /* --- drawer categories --- */
+  'cat.seating': 'Seating', 'cat.surface': 'Tables', 'cat.storage': 'Storage', 'cat.comfort': 'Comfort',
+  'cat.plants': 'Plants', 'cat.light': 'Lighting', 'cat.rugs': 'Rugs', 'cat.props': 'Props',
+  'cat.kitchen': 'Kitchen', 'cat.wall': 'Wall',
+  /* --- the 40 furniture & prop names --- */
+  'furn.sofa': 'Sage Sofa', 'furn.armchair': 'Armchair', 'furn.bed': 'Cozy Bed',
+  'furn.coffeeTable': 'Coffee Table', 'furn.desk': 'Writing Desk', 'furn.chair': 'Desk Chair',
+  'furn.stool': 'Wooden Stool', 'furn.sideTable': 'Side Table', 'furn.nightstand': 'Nightstand',
+  'furn.coffeeStation': 'Pour-Over Station', 'furn.credenza': 'Vinyl Credenza',
+  'furn.bookshelf': 'Bookshelf', 'furn.floorLamp': 'Floor Lamp', 'furn.rugWoven': 'Woven Rug',
+  'furn.rugRound': 'Round Rug', 'furn.plantMonstera': 'Monstera', 'furn.plantSnake': 'Snake Plant',
+  'furn.plantPothos': 'Pothos Stand', 'furn.plantFern': 'Fern', 'furn.plantSmall': 'Ceramic Planter',
+  'furn.mug': 'Ceramic Mug', 'furn.kettle': 'Kettle', 'furn.dripper': 'Pour-Over Dripper',
+  'furn.recordPlayer': 'Record Player', 'furn.vinylSleeve': 'Vinyl Sleeve', 'furn.bookStack': 'Book Stack',
+  'furn.laptop': 'Laptop', 'furn.candle': 'Candle', 'furn.tableLamp': 'Table Lamp',
+  'furn.wateringCan': 'Watering Can', 'furn.cushion': 'Knit Cushion', 'furn.vase': 'Vase & Stems',
+  'furn.stove': 'Little Stove', 'furn.diningTable': 'Dining Table', 'furn.pot': 'Cooking Pot',
+  'furn.plate': 'Dinner Plate', 'furn.phone': 'Smartphone', 'furn.foodBowl': 'Noodle Bowl',
+  'furn.poster': 'Botanical Print', 'furn.__unknown': '?',
+  /* --- item states (toasts) --- */
+  'state.dry': 'dry', 'state.watered': 'watered', 'state.neat': 'neat', 'state.unmade': 'unmade',
+  'state.empty': 'empty', 'state.full': 'full', 'state.served': 'served', 'state.simmering': 'simmering',
+  'state.hot_meal': 'hot meal', 'state.off': 'off', 'state.on': 'on', 'state.spinning': 'spinning',
+  'state.unlit': 'unlit', 'state.lit': 'lit', 'state.closed': 'closed', 'state.open': 'open',
+  'state.screen_on': 'screen on', 'state.idle': 'idle', 'state.default': 'default',
+  /* --- why a drop was refused (canPlace reasons) --- */
+  'reason.blocked': 'blocked', 'reason.outside_the_room': 'outside the room', 'reason.needs_a_wall': 'needs a wall',
+  'reason.the_wall_is_covered_there': 'the wall is covered there',
+  'reason.she_is_standing_there': 'she is standing there',
+  'reason.nothing_to_put_it_on': 'nothing to put it on',
+  'reason.nothing_to_put_it_on_there': 'nothing to put it on there',
+  'reason.unknown_item': 'unknown item'
+});
+Object.assign(I18N_TEXT.en, {
+  /* --- toasts --- */
+  'toast.notThere': 'Not there — {reason}.', 'toast.placed': 'Placed {item}.',
+  'toast.itemOn': '{item} on the {parent}.', 'toast.placedOnProp': 'Placed on the {parent}.',
+  'toast.removed': 'Removed {item}.', 'toast.noStates': '{item} has nothing to change.',
+  'toast.stateNow': '{item}: {state}', 'toast.noFit': 'It will not fit like that.',
+  'toast.noRoom': 'No room there.', 'toast.gone': '…that was here a second ago.',
+  'toast.soundOn': 'Sound on', 'toast.soundOff': 'Sound off',
+  'toast.photoBad': 'The camera jammed — no photo.', 'toast.photoSaved': 'Photo saved · {file}',
+  'toast.reset': 'Apartment reset — a fresh morning.',
+  'toast.welcome': 'Move her things around — she notices.',
+  'toast.needsTime': 'She needs {time}s — or an apology.', 'toast.mood': 'Mood: {mood}',
+  'toast.joining': 'Joining room {room}…', 'toast.roomLive': 'Room {room} is live — share the code.',
+  'toast.joined': 'Joined room {room}.', 'toast.hostLeft': 'The host left the room.',
+  'toast.codeTaken': 'That code was taken — new code rolled.',
+  'toast.noRoomOpen': 'No room {room} open here.',
+  'toast.lostRoom': 'Lost room {room} — the host may have left.',
+  'toast.noRoomNet': 'No room {room} on the network yet.',
+  'toast.mpError': 'Multiplayer: {code}', 'toast.leftRoom': 'Left the room.',
+  'toast.blocked': 'Connection blocked or timed out — check ad/tracker blockers',
+  'toast.needCode': 'Type the 4-character room code.',
+  'toast.inviteCopied': 'Invite copied — room {room}.', 'toast.roomCode': 'Room code: {room}',
+  'toast.joinedName': '{name} joined the room.',
+  /* --- multiplayer panel + visitor bar --- */
+  'mp.title': 'Multiplayer · Room Code', 'mp.copy': 'Copy Invite Link', 'mp.leave': 'Leave',
+  'mp.nameLabel': 'Your name · your outfit', 'mp.look': 'LOOK {n}', 'mp.join': 'Join Room',
+  'mp.newCode': 'New Code', 'mp.namePh': 'YOU', 'mp.codePh': 'CODE',
+  'mp.avatarAlt': 'Your avatar preview',
+  'mp.note.idle': 'Peer-to-peer, no server. Share the link — visitors walk into the same apartment.',
+  'mp.note.local': 'This page is not on a web server, so the room runs <b>locally</b>. Serve it over http(s) to let real visitors in.',
+  'mp.note.host': 'Room <b>{room}</b> is live. You are the host — keep this tab open.',
+  'mp.note.guest': 'Room <b>{room}</b> is live. You joined as a guest.',
+  'mp.tip': 'Heads up: a strict ad/tracker blocker (<b>Brave Shields</b>, uBlock, Safari Lockdown) can stop WebRTC signalling on <b>*.github.io</b>. If a friend never connects, allow this domain for the tab and rejoin.',
+  'mp.you': 'YOU', 'mp.host': 'host', 'mp.guest': 'guest', 'mp.at': 'at {pos}',
+  'mp.waveRow': 'wave', 'mp.lookTitle': 'Look at {name}', 'mp.waveTitle': 'Wave at {name}',
+  'mp.none': 'no visitors yet', 'mp.connecting': 'connecting…',
+  'mp.statusHosting': 'HOSTING', 'mp.statusJoining': 'JOINING', 'mp.statusLive': 'LIVE',
+  'mp.statusLocal': 'LOCAL', 'mp.statusOffline': 'OFFLINE',
+  'mp.saidAlone': 'Talking to yourself? Same.', 'mp.hi5Room': 'A high five across the room — noted.',
+  'mp.hi5Nobody': 'High five! …to nobody.', 'mp.waveAt': 'Waving at {name}? Very polite.',
+  'mp.company': ['Oh — we have company.', 'Someone else walked in!', 'Hi! Come in, come in.'],
+  'mp.chat': ['Nice place!', 'That sofa works.', 'Are you watering those?', 'I moved a chair. Sorry.',
+    'Is that a new lamp?', 'One sec — coffee.', 'This flat is coming together.', 'I am just looking around.'],
+  'vis.title': 'Visitor interactions', 'vis.who': 'VISITOR', 'vis.wave': 'Wave',
+  'vis.emote': 'Send Emote', 'vis.chat': 'Quick Chat', 'vis.hi5': 'High-Five', 'vis.close': 'Close'
+});
+Object.assign(I18N_TEXT.en, {
+  /* --- the roommate: pill menu, meters, status line --- */
+  'npc.title': 'ROOMMATE', 'npc.atHome': 'at home', 'npc.interact': 'INTERACT',
+  'npc.friend': 'Friend', 'npc.irritation': 'Irrit',
+  'npc.talk': 'Talk', 'npc.invite': 'Hang Out', 'npc.gift': 'Gift', 'npc.apologize': 'Apologize',
+  'npc.prank': 'Prank', 'npc.leave': 'Leave her be', 'npc.locked': 'not talking ({time}s)',
+  'npc.you': 'you', 'npc.guest': 'a guest', 'npc.panelAlt': 'Roommate interactions',
+  'npc.prompt': ['Hey. What is up?', 'Yes? I am here.', 'Hi. You wanted me?', 'Hm?'],
+  'npc.refused': ['Not yet. I am still annoyed.', 'Give me a minute. Or an apology.',
+    '...later. Really later.', 'No. Not after that.'],
+  /* --- activities + moods (status line, debug rows) --- */
+  'act.study': 'studying', 'act.cook': 'cooking', 'act.eat': 'eating', 'act.phone': 'on the phone',
+  'act.vinyl': 'playing vinyl', 'act.water': 'watering', 'act.tidy': 'tidying', 'act.sleep': 'napping',
+  'act.idle': 'idle', 'act.walking': 'walking',
+  'mood.neutral': 'neutral', 'mood.happy': 'content', 'mood.sad': 'low', 'mood.angry': 'angry',
+  'mood.suspicious': 'suspicious', 'mood.sleepy': 'sleepy', 'mood.busy': 'busy', 'mood.chill': 'Chill',
+  'mood.annoyed': 'Annoyed', 'mood.fedup': 'Fed Up',
+  /* --- her reaction pools --- */
+  'npc.lines.warm': ['You seem like you are in a good mood.', 'Hi you. Come sit with me.',
+    'I was hoping you would come by.', 'Perfect timing, actually.'],
+  'npc.lines.neutral': ['Hm?', 'What is it?', 'Yes?', 'Oh, hi.', 'Can I help with something?'],
+  'npc.lines.cool': ['...what?', 'Do you need something?', 'I am right here.', 'Mm.'],
+  'npc.lines.annoyed': ['What now.', 'I am a little busy.', 'Yes? And?', 'You keep doing that.'],
+  'npc.lines.standoff': ['Give me some space, please.', 'I am not in the mood.', 'Stop. Seriously.',
+    'We can talk later.'],
+  'npc.lines.sleepy': ['...mmh? I was asleep.', 'Five more minutes?', 'Zzz... oh. Hello.',
+    'Is it morning already?'],
+  'npc.lines.hiss': ['#! I said do not poke me.', '#! Hands. Off. Now.',
+    '#! One more and I scream — I am already screaming.', '#! That is it. Talk to me later.',
+    '#! Stop. STOP.'],
+  'npc.busy.study': ['I am halfway down this page...', 'Let me finish this paragraph.',
+    'Hm? Oh — the reading, yes.'],
+  'npc.busy.cook': ['Careful, the pot is still hot.', 'One second, I am stirring.',
+    'Smells good, right? Almost done.'],
+  'npc.busy.eat': ['I am eating, hold on.', 'This is still warm. Want a bite?', 'Mmf — one moment.'],
+  'npc.busy.phone': ['Hang on, I am reading this.', 'One second, my friend texted.',
+    'Ha — sorry. What did you say?'],
+  'npc.busy.vinyl': ['Wait for the chorus, it is the best part.', 'Shh. This bit.',
+    'Best song on the record, honestly.'],
+  'npc.busy.water': ['Just watering the plants — one second.', 'They get thirsty around now.',
+    'This one is finally happy.'],
+  'npc.busy.tidy': ['Just tidying up, give me a minute.', 'I am in the middle of putting things back.'],
+  'npc.busy.sleep': ['...mmh? I am asleep.', 'Five more minutes.', 'Zzz. ...hm?'],
+  'npc.busy.idle': ['Oh — hi. I did not see you there.', 'Hey. You startled me.', 'Hi! What is up?'],
+  /* --- what she remembers out loud --- */
+  'npc.echo.witness': ['I saw you — {line}', '{line} I did notice, yes.', 'About that: {line}',
+    '{line} Not that I am keeping score.'],
+  'npc.echo.mystery': ['Something is off in here. {line}', '{line} Explain that one.',
+    'I keep coming back to this: {line}'],
+  'npc.echo.guest': ['We have company. {line}', '{line} Nice of them to come by.', '{line}'],
+  'npc.echo.poke': ['You keep doing that. {line}', '{line} That is my recollection of it.'],
+  'npc.echo.interrupted': ['{line} Not that I am complaining.', '{line} But yes.'],
+  'npc.echo.tidy': ['{line} It is better this way.', '{line} See? Better.'],
+  'npc.echo.default': ['{line}', 'By the way — {line}', 'Speaking of which: {line}'],
+  /* --- time of day --- */
+  'npc.time.night': ['It is late. Should we call it a night?', 'The flat goes quiet around now.',
+    'Past midnight and I am still up.'],
+  'npc.time.morning': ['Morning. The light is nice today.', 'Coffee first, then conversation.'],
+  'npc.time.evening': ['This is the good light. Look at it.', 'It gets cozy this time of day.'],
+  'npc.time.day': ['Good light in here right now.', 'The day is going fine, honestly.'],
+  /* --- pill actions --- */
+  'npc.act.talk': ['We should do this more often.', 'Okay, that was a good chat.',
+    'I like talking to you, actually.', 'Tell me the rest later.'],
+  'npc.act.invite': ['Hang out? I am in.', 'Yes — let us sit down properly.',
+    'Give me a minute and I am all yours.', 'This is nice. Really.'],
+  'npc.act.gift': ['For me? You did not have to.', 'Oh. That is going right by the window.',
+    'Okay, I love it. Do not tell anyone.'],
+  'npc.act.apologize': ['Thank you. That helps.', 'I appreciate you saying that.',
+    'Alright. We are okay.', 'Apology accepted. Deep breath.'],
+  'npc.act.prank': ['Hey. Not funny.', 'I saw that. Noted.', 'You are on thin ice.',
+    'Do that again and I flip a switch.']
+});
+Object.assign(I18N_TEXT.en, {
+  /* --- what she remembers (memory log + echo source text) --- */
+  'mem.verb.move': 'moved', 'mem.verb.remove': 'removed', 'mem.verb.rotate': 'rotated',
+  'mem.verb.spawn': 'placed', 'mem.verb.state': 'changed', 'mem.verb.nudge': 'nudged',
+  'mem.witness': 'You {verb} the {item}.', 'mem.mystery': 'The {item} is different now.',
+  'mem.noticeMoved': 'That {item} moved…', 'mem.noticeChanged': 'Hm, the {item} changed.',
+  'mem.uneaseThing': 'Was that thing here before?',
+  'mem.uneaseCorner': 'Was that whole corner here before?',
+  'mem.watered': 'Watered the {item}.', 'mem.tidied': 'Put the {item} away.',
+  'mem.tidyGone': 'That {item} is gone now.', 'mem.noMore': 'No more {item}s on the floor.',
+  'mem.stageUp': 'Mood shifting: {mood}', 'mem.stageDown': 'Settling down: {mood}',
+  'mem.brewed': 'Brewed a slow pour-over. The flat smells like a bakery.',
+  'mem.read': 'Read a few pages by the window and lost the thread.',
+  'mem.slept': 'Woke up. Something feels different in here.',
+  'mem.cooked': 'Made something warm on the little stove.',
+  'mem.ate': 'Sat down and ate a proper meal.',
+  'mem.called': 'Had a long phone call with a friend.',
+  'mem.music': 'Put on a record and danced around the room.',
+  'mem.interrupted': 'A personal item disappeared during an activity.',
+  'mem.poked': 'Poked and answered.', 'mem.hissed': 'Poked until she hissed.',
+  'mem.chose': 'Player chose "{action}".', 'mem.nothing': 'nothing has happened yet.',
+  'mem.pokeLine': ['Wait... where did that go?', 'I was in the middle of using that.',
+    'Can I have one uninterrupted minute?'],
+  'mem.boundary': ['Could you please stop rearranging my entire life?',
+    'I was using that. I was literally using that.', 'We need to establish some boundaries.'],
+  'mem.lovely': 'Oh, that makes the room feel lovely.',
+  'mem.hangOn': 'Hang on... that definitely was not there before.',
+  /* --- debug overlay --- */
+  'dbg.title': 'Roommate Telemetry', 'dbg.logTitle': 'Memory / Emotion Log',
+  'dbg.row.clock': 'clock', 'dbg.row.fps': 'fps', 'dbg.row.mood': 'mood', 'dbg.row.doing': 'doing',
+  'dbg.row.known': 'known', 'dbg.row.room': 'room', 'dbg.row.energy': 'energy',
+  'dbg.row.caffeine': 'caffeine', 'dbg.row.cozy': 'cozy', 'dbg.row.suspicion': 'suspicion',
+  'dbg.row.tolerance': 'tolerance',
+  'dbg.known': '{n} objects · {ghosts} ghosts', 'dbg.room': 'clutter {props} · dry {dry} · lamps {lamps}',
+  /* --- the corner hint --- */
+  'hint.line1': '<b>Wheel</b> zoom &nbsp;·&nbsp; <b>drag</b> pan &nbsp;·&nbsp; <b>click</b> items',
+  'hint.line2': '<b>R</b> rotate &nbsp;·&nbsp; <b>E</b> state &nbsp;·&nbsp; <b>Space</b> pause &nbsp;·&nbsp; <b>D</b> debug',
+  /* --- the title card --- */
+  'start.title': 'TINY ROOM', 'start.sub': 'Reactive Roommate',
+  'start.blurb': 'A botanical lo-fi apartment. Your roommate keeps to a routine — coffee, plants, vinyl, the sunny window. Move their things and watch what happens.',
+  'start.begin': '▶ click anywhere to begin', 'start.lang': 'Language',
+  'start.k.drag': 'Drag an item', 'start.v.drag': 'pick it up & place it somewhere else',
+  'start.k.re': 'R / E', 'start.v.re': 'rotate, or toggle lamp / tap / plant state',
+  'start.k.her': 'Click her', 'start.v.her': 'she reacts right away — double-click for Talk / Gift / Prank',
+  'start.k.chaos': 'Chaos mode', 'start.v.chaos': 'one click nudge · double-click hides an item',
+  'start.k.mp': 'Multiplayer', 'start.v.mp': 'share a room code — visitors walk in live',
+  'start.k.d': 'D', 'start.v.d': 'debug: vision cone, A* path, memory ghosts',
+  'start.invite': 'Room', 'start.visitors': '{n} visitor(s)'
+});
+/* ------------------------------------------------------------------ ES */
+Object.assign(I18N_TEXT.es, {
+  'hud.decorate': 'Decorar', 'hud.chaos': 'Caos', 'hud.observe': 'Mirar', 'hud.photo': 'Foto',
+  'hud.rotate': 'Girar', 'hud.state': 'Estado', 'hud.remove': 'Quitar', 'hud.drawer': 'Cajón',
+  'hud.spd': 'VEL', 'hud.multiplayer': 'SALA', 'hud.snd': 'SON', 'hud.dbg': 'DBG',
+  'hud.reset': 'REINICIO', 'hud.lang': 'Idioma',
+  'tip.decorate': 'Decorando (1)', 'tip.chaos': 'Caos / empujar (2)',
+  'tip.observe': 'Observar — oculta la interfaz (3)', 'tip.photo': 'Modo foto — descargar PNG (4)',
+  'tip.rotate': 'Girar el objeto (R)', 'tip.state': 'Cambiar estado (E)',
+  'tip.remove': 'Quitar el objeto (X)', 'tip.drawer': 'Cajón de muebles y plantas (Tab)',
+  'tip.pause': 'Pausa (Espacio)', 'tip.sound': 'Sonido sí/no', 'tip.debug': 'Panel de depuración (D)',
+  'tip.reset': 'Reiniciar sala y memoria (pide confirmación)',
+  'tip.mp': 'Multijugador / código de sala',
+  'tip.lang': 'Idioma · English, Español, Français, 中文',
+  'cat.seating': 'Asientos', 'cat.surface': 'Mesas', 'cat.storage': 'Almacenaje',
+  'cat.comfort': 'Descanso', 'cat.plants': 'Plantas', 'cat.light': 'Luz', 'cat.rugs': 'Alfombras',
+  'cat.props': 'Objetos', 'cat.kitchen': 'Cocina', 'cat.wall': 'Pared',
+  'furn.sofa': 'Sofá salvia', 'furn.armchair': 'Sillón', 'furn.bed': 'Cama acogedora',
+  'furn.coffeeTable': 'Mesa de centro', 'furn.desk': 'Escritorio', 'furn.chair': 'Silla de escritorio',
+  'furn.stool': 'Taburete', 'furn.sideTable': 'Mesa auxiliar', 'furn.nightstand': 'Mesita de noche',
+  'furn.coffeeStation': 'Estación de filtro', 'furn.credenza': 'Mueble de vinilos',
+  'furn.bookshelf': 'Estantería', 'furn.floorLamp': 'Lámpara de pie', 'furn.rugWoven': 'Alfombra tejida',
+  'furn.rugRound': 'Alfombra redonda', 'furn.plantMonstera': 'Monstera', 'furn.plantSnake': 'Sansevieria',
+  'furn.plantPothos': 'Potos en maceta', 'furn.plantFern': 'Helecho', 'furn.plantSmall': 'Maceta de cerámica',
+  'furn.mug': 'Taza de cerámica', 'furn.kettle': 'Hervidor', 'furn.dripper': 'Filtro de café',
+  'furn.recordPlayer': 'Tocadiscos', 'furn.vinylSleeve': 'Funda de vinilo', 'furn.bookStack': 'Pila de libros',
+  'furn.laptop': 'Portátil', 'furn.candle': 'Vela', 'furn.tableLamp': 'Lámpara de mesa',
+  'furn.wateringCan': 'Regadera', 'furn.cushion': 'Cojín de lana', 'furn.vase': 'Jarrón con tallos',
+  'furn.stove': 'Fogón pequeño', 'furn.diningTable': 'Mesa de comedor', 'furn.pot': 'Olla',
+  'furn.plate': 'Plato llano', 'furn.phone': 'Móvil', 'furn.foodBowl': 'Cuenco de fideos',
+  'furn.poster': 'Lámina botánica', 'furn.__unknown': '?',
+  'state.dry': 'seca', 'state.watered': 'regada', 'state.neat': 'ordenada', 'state.unmade': 'deshecha',
+  'state.empty': 'vacía', 'state.full': 'llena', 'state.served': 'servido', 'state.simmering': 'hirviendo',
+  'state.hot_meal': 'comida caliente', 'state.off': 'apagado', 'state.on': 'encendido',
+  'state.spinning': 'girando', 'state.unlit': 'sin encender', 'state.lit': 'encendida',
+  'state.closed': 'cerrado', 'state.open': 'abierto', 'state.screen_on': 'pantalla encendida',
+  'state.idle': 'en reposo', 'state.default': 'por defecto',
+  'reason.blocked': 'bloqueado', 'reason.outside_the_room': 'fuera de la sala',
+  'reason.needs_a_wall': 'necesita una pared',
+  'reason.the_wall_is_covered_there': 'la pared está ocupada ahí',
+  'reason.she_is_standing_there': 'ella está justo ahí',
+  'reason.nothing_to_put_it_on': 'no hay dónde ponerlo',
+  'reason.nothing_to_put_it_on_there': 'no hay nada donde ponerlo ahí',
+  'reason.unknown_item': 'objeto desconocido'
+});
+Object.assign(I18N_TEXT.es, {
+  'toast.notThere': 'Ahí no — {reason}.', 'toast.placed': '{item} colocado.',
+  'toast.itemOn': '{item} sobre {parent}.', 'toast.placedOnProp': 'Colocado sobre {parent}.',
+  'toast.removed': '{item} retirado.', 'toast.noStates': '{item} no tiene nada que cambiar.',
+  'toast.stateNow': '{item}: {state}', 'toast.noFit': 'Así no cabe.',
+  'toast.noRoom': 'No hay sitio ahí.', 'toast.gone': '…eso estaba aquí hace un segundo.',
+  'toast.soundOn': 'Sonido activado', 'toast.soundOff': 'Sonido desactivado',
+  'toast.photoBad': 'La cámara se atascó — sin foto.', 'toast.photoSaved': 'Foto guardada · {file}',
+  'toast.reset': 'Piso reiniciado — una mañana nueva.',
+  'toast.welcome': 'Mueve sus cosas — ella se da cuenta.',
+  'toast.needsTime': 'Necesita {time}s — o una disculpa.', 'toast.mood': 'Ánimo: {mood}',
+  'toast.joining': 'Entrando en la sala {room}…', 'toast.roomLive': 'La sala {room} está abierta — comparte el código.',
+  'toast.joined': 'Te has unido a la sala {room}.', 'toast.hostLeft': 'El anfitrión se ha ido.',
+  'toast.codeTaken': 'Ese código estaba ocupado — código nuevo.',
+  'toast.noRoomOpen': 'No hay ninguna sala {room} abierta aquí.',
+  'toast.lostRoom': 'Sala {room} perdida — puede que el anfitrión se haya ido.',
+  'toast.noRoomNet': 'Todavía no hay sala {room} en la red.',
+  'toast.mpError': 'Multijugador: {code}', 'toast.leftRoom': 'Has salido de la sala.',
+  'toast.blocked': 'Conexión bloqueada o agotada — revisa los bloqueadores de anuncios',
+  'toast.needCode': 'Escribe el código de sala de 4 caracteres.',
+  'toast.inviteCopied': 'Invitación copiada — sala {room}.', 'toast.roomCode': 'Código de sala: {room}',
+  'toast.joinedName': '{name} ha entrado en la sala.',
+  'mp.title': 'Multijugador · Código de sala', 'mp.copy': 'Copiar invitación', 'mp.leave': 'Salir',
+  'mp.nameLabel': 'Tu nombre · tu ropa', 'mp.look': 'ROPA {n}', 'mp.join': 'Entrar',
+  'mp.newCode': 'Código nuevo', 'mp.namePh': 'TÚ', 'mp.codePh': 'CÓDIGO',
+  'mp.avatarAlt': 'Vista previa de tu avatar',
+  'mp.note.idle': 'Entre pares, sin servidor. Comparte el enlace — los visitantes entran en el mismo piso.',
+  'mp.note.local': 'Esta página no está en un servidor web, así que la sala funciona <b>en local</b>. Sírvela por http(s) para que entren visitantes reales.',
+  'mp.note.host': 'La sala <b>{room}</b> está abierta. Tú eres el anfitrión — deja esta pestaña abierta.',
+  'mp.note.guest': 'La sala <b>{room}</b> está abierta. Has entrado como invitado.',
+  'mp.tip': 'Aviso: un bloqueador estricto de anuncios (<b>Brave Shields</b>, uBlock, Safari Lockdown) puede cortar la señalización WebRTC en <b>*.github.io</b>. Si alguien no conecta, permite este dominio para la pestaña y vuelve a entrar.',
+  'mp.you': 'TÚ', 'mp.host': 'anfitrión', 'mp.guest': 'invitado', 'mp.at': 'en {pos}',
+  'mp.waveRow': 'saluda', 'mp.lookTitle': 'Mirar a {name}', 'mp.waveTitle': 'Saludar a {name}',
+  'mp.none': 'aún no hay visitantes', 'mp.connecting': 'conectando…',
+  'mp.statusHosting': 'ANFITRIÓN', 'mp.statusJoining': 'ENTRANDO', 'mp.statusLive': 'EN VIVO',
+  'mp.statusLocal': 'LOCAL', 'mp.statusOffline': 'SIN CONEXIÓN',
+  'mp.saidAlone': '¿Hablando solo? Yo igual.', 'mp.hi5Room': 'Un choque de manos a distancia — anotado.',
+  'mp.hi5Nobody': '¡Choca esos cinco! …con nadie.', 'mp.waveAt': '¿Saludando a {name}? Muy educado.',
+  'mp.company': ['Ah — tenemos visita.', '¡Alguien ha entrado!', '¡Hola! Pasa, pasa.'],
+  'mp.chat': ['¡Qué sitio!', 'Ese sofá funciona.', '¿Estás regando eso?', 'He movido una silla. Perdón.',
+    '¿Esa lámpara es nueva?', 'Un momento — café.', 'Este piso va tomando forma.', 'Solo estoy mirando.'],
+  'vis.title': 'Interacciones con visitantes', 'vis.who': 'VISITANTE', 'vis.wave': 'Saludar',
+  'vis.emote': 'Enviar gesto', 'vis.chat': 'Charla rápida', 'vis.hi5': 'Choca esos cinco', 'vis.close': 'Cerrar'
+});
+Object.assign(I18N_TEXT.es, {
+  'npc.title': 'COMPAÑERA', 'npc.atHome': 'en casa', 'npc.interact': 'HABLAR',
+  'npc.friend': 'Afecto', 'npc.irritation': 'Irr',
+  'npc.talk': 'Hablar', 'npc.invite': 'Quedar', 'npc.gift': 'Regalo', 'npc.apologize': 'Disculparse',
+  'npc.prank': 'Broma', 'npc.leave': 'Déjala en paz', 'npc.locked': 'sin hablar ({time}s)',
+  'npc.you': 'tú', 'npc.guest': 'alguien', 'npc.panelAlt': 'Interacciones con la compañera',
+  'npc.prompt': ['Hola. ¿Qué pasa?', '¿Sí? Aquí estoy.', 'Hola. ¿Me buscabas?', '¿Mmm?'],
+  'npc.refused': ['Todavía no. Sigo molesta.', 'Dame un minuto. O una disculpa.',
+    '...luego. Mucho luego.', 'No. Después de eso, no.'],
+  'act.study': 'estudiando', 'act.cook': 'cocinando', 'act.eat': 'comiendo', 'act.phone': 'al teléfono',
+  'act.vinyl': 'con vinilos', 'act.water': 'regando', 'act.tidy': 'ordenando', 'act.sleep': 'durmiendo',
+  'act.idle': 'tranquila', 'act.walking': 'andando',
+  'mood.neutral': 'neutra', 'mood.happy': 'contenta', 'mood.sad': 'bajita', 'mood.angry': 'enfadada',
+  'mood.suspicious': 'suspicaz', 'mood.sleepy': 'con sueño', 'mood.busy': 'ocupada',
+  'mood.chill': 'Tranquila', 'mood.annoyed': 'Molesta', 'mood.fedup': 'Harta',
+  'npc.lines.warm': ['Parece que estás de buen humor.', 'Hola. Siéntate conmigo.',
+    'Esperaba que pasaras.', 'Justo a tiempo, la verdad.'],
+  'npc.lines.neutral': ['¿Mmm?', '¿Qué pasa?', '¿Sí?', 'Ah, hola.', '¿Te ayudo en algo?'],
+  'npc.lines.cool': ['...¿qué?', '¿Necesitas algo?', 'Estoy aquí mismo.', 'Mmm.'],
+  'npc.lines.annoyed': ['¿Ahora qué?', 'Estoy un poco ocupada.', '¿Sí? ¿Y?', 'No paras de hacerlo.'],
+  'npc.lines.standoff': ['Dame espacio, por favor.', 'No estoy de humor.', 'Para. En serio.',
+    'Ya hablamos luego.'],
+  'npc.lines.sleepy': ['...mmmh? Estaba dormida.', '¿Cinco minutos más?', 'Zzz... ah. Hola.',
+    '¿Ya es de mañana?'],
+  'npc.lines.hiss': ['#! He dicho que no me toques.', '#! Las manos. Fuera. Ya.',
+    '#! Una más y grito — ya estoy gritando.', '#! Ya está. Hablamos luego.', '#! Para. PARA.'],
+  'npc.busy.study': ['Voy por la mitad de esta página...', 'Déjame acabar el párrafo.',
+    '¿Mmm? Ah — la lectura, sí.'],
+  'npc.busy.cook': ['Cuidado, la olla está caliente.', 'Un segundo, estoy removiendo.',
+    'Huele bien, ¿verdad? Ya casi.'],
+  'npc.busy.eat': ['Estoy comiendo, espera.', 'Esto sigue caliente. ¿Quieres probar?', 'Mmf — un momento.'],
+  'npc.busy.phone': ['Espera, estoy leyendo esto.', 'Un segundo, me ha escrito una amiga.',
+    'Ja — perdón. ¿Qué decías?'],
+  'npc.busy.vinyl': ['Espera al estribillo, es lo mejor.', 'Shh. Este trozo.',
+    'La mejor canción del disco, en serio.'],
+  'npc.busy.water': ['Solo estoy regando — un segundo.', 'Ahora les entra sed.', 'Esta por fin está feliz.'],
+  'npc.busy.tidy': ['Estoy ordenando, dame un minuto.', 'Estoy devolviendo cosas a su sitio.'],
+  'npc.busy.sleep': ['...mmmh? Estoy dormida.', 'Cinco minutos más.', 'Zzz. ...¿mmm?'],
+  'npc.busy.idle': ['Ah — hola. No te había visto.', 'Eh. Me has asustado.', '¡Hola! ¿Qué pasa?'],
+  'npc.echo.witness': ['Te vi — {line}', '{line} Sí, me di cuenta.', 'Sobre eso: {line}',
+    '{line} No es que lleve la cuenta.'],
+  'npc.echo.mystery': ['Aquí hay algo raro. {line}', '{line} Explícame eso.', 'Vuelvo siempre a esto: {line}'],
+  'npc.echo.guest': ['Tenemos visita. {line}', '{line} Qué bien que vengan.', '{line}'],
+  'npc.echo.poke': ['No paras de hacerlo. {line}', '{line} Así lo recuerdo.'],
+  'npc.echo.interrupted': ['{line} No me quejo.', '{line} Pero sí.'],
+  'npc.echo.tidy': ['{line} Mejor así.', '{line} ¿Ves? Mejor.'],
+  'npc.echo.default': ['{line}', 'Por cierto — {line}', 'Hablando de eso: {line}'],
+  'npc.time.night': ['Es tarde. ¿Lo dejamos por hoy?', 'El piso se queda en silencio ahora.',
+    'Pasada la medianoche y sigo despierta.'],
+  'npc.time.morning': ['Buenos días. Hoy la luz está bonita.', 'Primero el café, luego hablamos.'],
+  'npc.time.evening': ['Esta es la buena luz. Mírala.', 'A esta hora todo es más acogedor.'],
+  'npc.time.day': ['Ahora hay buena luz aquí.', 'El día va bien, la verdad.'],
+  'npc.act.talk': ['Deberíamos hacer esto más a menudo.', 'Vale, buena charla.',
+    'Me gusta hablar contigo, de verdad.', 'Cuéntame el resto luego.'],
+  'npc.act.invite': ['¿Quedamos? Cuenta conmigo.', 'Sí — sentémonos bien.',
+    'Dame un minuto y soy toda tuya.', 'Esto está bien. De verdad.'],
+  'npc.act.gift': ['¿Para mí? No hacía falta.', 'Ah. Esto va junto a la ventana.',
+    'Vale, me encanta. No se lo digas a nadie.'],
+  'npc.act.apologize': ['Gracias. Eso ayuda.', 'Te agradezco que lo digas.', 'Vale. Estamos bien.',
+    'Disculpa aceptada. Respiro hondo.'],
+  'npc.act.prank': ['Eh. No tiene gracia.', 'Lo he visto. Anotado.', 'Vas por mal camino.',
+    'Otra vez y apago algo.']
+});
+Object.assign(I18N_TEXT.es, {
+  'mem.verb.move': 'movido', 'mem.verb.remove': 'quitado', 'mem.verb.rotate': 'girado',
+  'mem.verb.spawn': 'añadido', 'mem.verb.state': 'cambiado', 'mem.verb.nudge': 'empujado',
+  'mem.witness': 'Has {verb} «{item}».', 'mem.mystery': '«{item}» ya no es igual.',
+  'mem.noticeMoved': 'Ese «{item}» se ha movido…', 'mem.noticeChanged': 'Mmm, «{item}» ha cambiado.',
+  'mem.uneaseThing': '¿Eso estaba aquí antes?', 'mem.uneaseCorner': '¿Todo ese rincón estaba aquí antes?',
+  'mem.watered': 'Regué «{item}».', 'mem.tidied': 'Guardé «{item}».',
+  'mem.tidyGone': '«{item}» ya no está.', 'mem.noMore': 'No hay más «{item}» por el suelo.',
+  'mem.stageUp': 'Cambio de ánimo: {mood}', 'mem.stageDown': 'Se calma: {mood}',
+  'mem.brewed': 'Hice un café de filtro lento. El piso huele a panadería.',
+  'mem.read': 'Leí unas páginas junto a la ventana y perdí el hilo.',
+  'mem.slept': 'Me desperté. Aquí hay algo distinto.',
+  'mem.cooked': 'Hice algo caliente en el fogón.',
+  'mem.ate': 'Me senté y comí como es debido.',
+  'mem.called': 'Tuve una llamada larga con una amiga.',
+  'mem.music': 'Puse un disco y bailé por la sala.',
+  'mem.interrupted': 'Un objeto personal desapareció en mitad de una tarea.',
+  'mem.poked': 'Me pinchó y respondí.', 'mem.hissed': 'Pinchazos hasta que bufó.',
+  'mem.chose': 'El jugador eligió «{action}».', 'mem.nothing': 'todavía no ha pasado nada.',
+  'mem.pokeLine': ['Espera... ¿dónde ha ido eso?', 'Estaba usando eso.',
+    '¿Me dejas un minuto tranquila?'],
+  'mem.boundary': ['¿Puedes dejar de reorganizar mi vida entera?',
+    'Estaba usando eso. Lo estaba usando.', 'Tenemos que poner límites.'],
+  'mem.lovely': 'Ah, así la sala se siente más bonita.',
+  'mem.hangOn': 'Espera... eso no estaba ahí antes.',
+  'dbg.title': 'Telemetría de la compañera', 'dbg.logTitle': 'Registro de memoria / emoción',
+  'dbg.row.clock': 'reloj', 'dbg.row.fps': 'fps', 'dbg.row.mood': 'ánimo', 'dbg.row.doing': 'haciendo',
+  'dbg.row.known': 'conocidos', 'dbg.row.room': 'sala', 'dbg.row.energy': 'energía',
+  'dbg.row.caffeine': 'cafeína', 'dbg.row.cozy': 'acogedor', 'dbg.row.suspicion': 'suspicacia',
+  'dbg.row.tolerance': 'tolerancia',
+  'dbg.known': '{n} objetos · {ghosts} fantasmas', 'dbg.room': 'trastos {props} · secas {dry} · lámparas {lamps}',
+  'hint.line1': '<b>Rueda</b> zoom &nbsp;·&nbsp; <b>arrastra</b> mover &nbsp;·&nbsp; <b>clic</b> objetos',
+  'hint.line2': '<b>R</b> girar &nbsp;·&nbsp; <b>E</b> estado &nbsp;·&nbsp; <b>Espacio</b> pausa &nbsp;·&nbsp; <b>D</b> depurar',
+  'start.title': 'TINY ROOM', 'start.sub': 'Compañera reactiva',
+  'start.blurb': 'Un piso botánico y lo-fi. Tu compañera tiene su rutina — café, plantas, vinilos, la ventana soleada. Mueve sus cosas y mira qué pasa.',
+  'start.begin': '▶ haz clic para empezar', 'start.lang': 'Idioma',
+  'start.k.drag': 'Arrastra un objeto', 'start.v.drag': 'cógelo y colócalo en otro sitio',
+  'start.k.re': 'R / E', 'start.v.re': 'girar, o cambiar lámpara / grifo / planta de estado',
+  'start.k.her': 'Haz clic en ella', 'start.v.her': 'reacciona al momento — doble clic para Hablar / Regalo / Broma',
+  'start.k.chaos': 'Modo caos', 'start.v.chaos': 'un clic empuja · doble clic esconde un objeto',
+  'start.k.mp': 'Multijugador', 'start.v.mp': 'comparte un código — los visitantes entran en directo',
+  'start.k.d': 'D', 'start.v.d': 'depurar: cono de visión, ruta A*, fantasmas de memoria',
+  'start.invite': 'Sala', 'start.visitors': '{n} visita(s)'
+});
+/* ------------------------------------------------------------------ FR */
+Object.assign(I18N_TEXT.fr, {
+  'hud.decorate': 'Décorer', 'hud.chaos': 'Chaos', 'hud.observe': 'Observer', 'hud.photo': 'Photo',
+  'hud.rotate': 'Tourner', 'hud.state': 'État', 'hud.remove': 'Ôter', 'hud.drawer': 'Tiroir',
+  'hud.spd': 'VIT', 'hud.multiplayer': 'SALON', 'hud.snd': 'SON', 'hud.dbg': 'DBG',
+  'hud.reset': 'RÉINIT', 'hud.lang': 'Langue',
+  'tip.decorate': 'Décoration (1)', 'tip.chaos': 'Chaos / secouer (2)',
+  'tip.observe': 'Observer — masque l’interface (3)', 'tip.photo': 'Mode photo — télécharger un PNG (4)',
+  'tip.rotate': 'Tourner l’objet (R)', 'tip.state': 'Changer l’état (E)',
+  'tip.remove': 'Ôter l’objet (X)', 'tip.drawer': 'Tiroir meubles et plantes (Tab)',
+  'tip.pause': 'Pause (Espace)', 'tip.sound': 'Son on/off', 'tip.debug': 'Panneau de debug (D)',
+  'tip.reset': 'Réinitialiser la pièce et sa mémoire (demande confirmation)',
+  'tip.mp': 'Multijoueur / code du salon',
+  'tip.lang': 'Langue · English, Español, Français, 中文',
+  'cat.seating': 'Assises', 'cat.surface': 'Tables', 'cat.storage': 'Rangement',
+  'cat.comfort': 'Repos', 'cat.plants': 'Plantes', 'cat.light': 'Lumière', 'cat.rugs': 'Tapis',
+  'cat.props': 'Objets', 'cat.kitchen': 'Cuisine', 'cat.wall': 'Mur',
+  'furn.sofa': 'Canapé sauge', 'furn.armchair': 'Fauteuil', 'furn.bed': 'Lit douillet',
+  'furn.coffeeTable': 'Table basse', 'furn.desk': 'Bureau', 'furn.chair': 'Chaise de bureau',
+  'furn.stool': 'Tabouret', 'furn.sideTable': 'Table d’appoint', 'furn.nightstand': 'Chevet',
+  'furn.coffeeStation': 'Station à café filtre', 'furn.credenza': 'Meuble à vinyles',
+  'furn.bookshelf': 'Bibliothèque', 'furn.floorLamp': 'Lampadaire', 'furn.rugWoven': 'Tapis tissé',
+  'furn.rugRound': 'Tapis rond', 'furn.plantMonstera': 'Monstera', 'furn.plantSnake': 'Sansevière',
+  'furn.plantPothos': 'Pothos sur pied', 'furn.plantFern': 'Fougère', 'furn.plantSmall': 'Pot en céramique',
+  'furn.mug': 'Mug en céramique', 'furn.kettle': 'Bouilloire', 'furn.dripper': 'Filtre à café',
+  'furn.recordPlayer': 'Platine', 'furn.vinylSleeve': 'Pochette de vinyle', 'furn.bookStack': 'Pile de livres',
+  'furn.laptop': 'Ordinateur portable', 'furn.candle': 'Bougie', 'furn.tableLamp': 'Lampe de table',
+  'furn.wateringCan': 'Arrosoir', 'furn.cushion': 'Coussin en laine', 'furn.vase': 'Vase et tiges',
+  'furn.stove': 'Petite cuisinière', 'furn.diningTable': 'Table de salle à manger', 'furn.pot': 'Casserole',
+  'furn.plate': 'Assiette plate', 'furn.phone': 'Téléphone', 'furn.foodBowl': 'Bol de nouilles',
+  'furn.poster': 'Affiche botanique', 'furn.__unknown': '?',
+  'state.dry': 'sec', 'state.watered': 'arrosé', 'state.neat': 'fait', 'state.unmade': 'défait',
+  'state.empty': 'vide', 'state.full': 'plein', 'state.served': 'servi', 'state.simmering': 'mijote',
+  'state.hot_meal': 'plat chaud', 'state.off': 'éteint', 'state.on': 'allumé',
+  'state.spinning': 'en marche', 'state.unlit': 'non allumée', 'state.lit': 'allumée',
+  'state.closed': 'fermé', 'state.open': 'ouvert', 'state.screen_on': 'écran allumé',
+  'state.idle': 'au repos', 'state.default': 'par défaut',
+  'reason.blocked': 'bloqué', 'reason.outside_the_room': 'hors de la pièce',
+  'reason.needs_a_wall': 'il faut un mur', 'reason.the_wall_is_covered_there': 'le mur est pris ici',
+  'reason.she_is_standing_there': 'elle est juste là',
+  'reason.nothing_to_put_it_on': 'rien pour le poser',
+  'reason.nothing_to_put_it_on_there': 'rien pour le poser ici',
+  'reason.unknown_item': 'objet inconnu'
+});
+Object.assign(I18N_TEXT.fr, {
+  'toast.notThere': 'Pas là — {reason}.', 'toast.placed': '{item} posé.',
+  'toast.itemOn': '{item} sur {parent}.', 'toast.placedOnProp': 'Posé sur {parent}.',
+  'toast.removed': '{item} retiré.', 'toast.noStates': '{item} n’a rien à changer.',
+  'toast.stateNow': '{item} : {state}', 'toast.noFit': 'Ça ne rentre pas comme ça.',
+  'toast.noRoom': 'Pas de place ici.', 'toast.gone': '…c’était là il y a une seconde.',
+  'toast.soundOn': 'Son activé', 'toast.soundOff': 'Son coupé',
+  'toast.photoBad': 'L’appareil a bloqué — pas de photo.', 'toast.photoSaved': 'Photo enregistrée · {file}',
+  'toast.reset': 'Appartement réinitialisé — un matin tout neuf.',
+  'toast.welcome': 'Bouge ses affaires — elle le remarque.',
+  'toast.needsTime': 'Il lui faut {time}s — ou des excuses.', 'toast.mood': 'Humeur : {mood}',
+  'toast.joining': 'Entrée dans le salon {room}…', 'toast.roomLive': 'Le salon {room} est ouvert — partage le code.',
+  'toast.joined': 'Salon {room} rejoint.', 'toast.hostLeft': 'L’hôte a quitté le salon.',
+  'toast.codeTaken': 'Ce code était pris — nouveau code.',
+  'toast.noRoomOpen': 'Aucun salon {room} ouvert ici.',
+  'toast.lostRoom': 'Salon {room} perdu — l’hôte est peut-être parti.',
+  'toast.noRoomNet': 'Pas encore de salon {room} sur le réseau.',
+  'toast.mpError': 'Multijoueur : {code}', 'toast.leftRoom': 'Salon quitté.',
+  'toast.blocked': 'Connexion bloquée ou expirée — vérifie les bloqueurs de pub',
+  'toast.needCode': 'Tape le code du salon (4 caractères).',
+  'toast.inviteCopied': 'Invitation copiée — salon {room}.', 'toast.roomCode': 'Code du salon : {room}',
+  'toast.joinedName': '{name} a rejoint le salon.',
+  'mp.title': 'Multijoueur · Code du salon', 'mp.copy': 'Copier l’invitation', 'mp.leave': 'Quitter',
+  'mp.nameLabel': 'Ton nom · ta tenue', 'mp.look': 'TENUE {n}', 'mp.join': 'Rejoindre',
+  'mp.newCode': 'Nouveau code', 'mp.namePh': 'TOI', 'mp.codePh': 'CODE',
+  'mp.avatarAlt': 'Aperçu de ton avatar',
+  'mp.note.idle': 'Pair à pair, sans serveur. Partage le lien — les visiteurs entrent dans le même appartement.',
+  'mp.note.local': 'Cette page n’est pas sur un serveur web : le salon tourne <b>en local</b>. Sers-la en http(s) pour laisser entrer de vrais visiteurs.',
+  'mp.note.host': 'Le salon <b>{room}</b> est ouvert. Tu es l’hôte — garde cet onglet ouvert.',
+  'mp.note.guest': 'Le salon <b>{room}</b> est ouvert. Tu es entré comme invité.',
+  'mp.tip': 'Attention : un bloqueur strict (<b>Brave Shields</b>, uBlock, Safari Lockdown) peut couper la signalisation WebRTC sur <b>*.github.io</b>. Si un ami ne se connecte jamais, autorise ce domaine pour l’onglet puis reviens.',
+  'mp.you': 'TOI', 'mp.host': 'hôte', 'mp.guest': 'invité', 'mp.at': 'à {pos}',
+  'mp.waveRow': 'saluer', 'mp.lookTitle': 'Regarder {name}', 'mp.waveTitle': 'Saluer {name}',
+  'mp.none': 'aucun visiteur pour l’instant', 'mp.connecting': 'connexion…',
+  'mp.statusHosting': 'HÔTE', 'mp.statusJoining': 'CONNEXION', 'mp.statusLive': 'EN LIGNE',
+  'mp.statusLocal': 'LOCAL', 'mp.statusOffline': 'HORS LIGNE',
+  'mp.saidAlone': 'Tu te parles tout seul ? Pareil.', 'mp.hi5Room': 'Un check à distance — noté.',
+  'mp.hi5Nobody': 'Check ! …avec personne.', 'mp.waveAt': 'Saluer {name} ? Très poli.',
+  'mp.company': ['Oh — on a de la visite.', 'Quelqu’un vient d’entrer !', 'Salut ! Entre, entre.'],
+  'mp.chat': ['Joli coin !', 'Ce canapé marche bien.', 'Tu arroses tout ça ?', 'J’ai bougé une chaise. Pardon.',
+    'Elle est neuve, cette lampe ?', 'Une seconde — café.', 'Cet appart prend forme.', 'Je regarde juste.'],
+  'vis.title': 'Interactions avec les visiteurs', 'vis.who': 'VISITEUR', 'vis.wave': 'Saluer',
+  'vis.emote': 'Envoyer un geste', 'vis.chat': 'Discussion rapide', 'vis.hi5': 'Check', 'vis.close': 'Fermer'
+});
+Object.assign(I18N_TEXT.fr, {
+  'npc.title': 'COLOC', 'npc.atHome': 'à la maison', 'npc.interact': 'PARLER',
+  'npc.friend': 'Lien', 'npc.irritation': 'Irr',
+  'npc.talk': 'Parler', 'npc.invite': 'Passer du temps', 'npc.gift': 'Cadeau',
+  'npc.apologize': 'S’excuser', 'npc.prank': 'Blague', 'npc.leave': 'La laisser tranquille',
+  'npc.locked': 'ne parle pas ({time}s)',
+  'npc.you': 'toi', 'npc.guest': 'un invité', 'npc.panelAlt': 'Interactions avec la colocataire',
+  'npc.prompt': ['Salut. Quoi de neuf ?', 'Oui ? Je suis là.', 'Salut. Tu me cherchais ?', 'Hm ?'],
+  'npc.refused': ['Pas encore. Je suis encore agacée.', 'Donne-moi une minute. Ou des excuses.',
+    '...plus tard. Bien plus tard.', 'Non. Pas après ça.'],
+  'act.study': 'étudie', 'act.cook': 'cuisine', 'act.eat': 'mange', 'act.phone': 'au téléphone',
+  'act.vinyl': 'écoute des vinyles', 'act.water': 'arrose', 'act.tidy': 'range', 'act.sleep': 'fait la sieste',
+  'act.idle': 'tranquille', 'act.walking': 'marche',
+  'mood.neutral': 'neutre', 'mood.happy': 'contente', 'mood.sad': 'morose', 'mood.angry': 'en colère',
+  'mood.suspicious': 'méfiante', 'mood.sleepy': 'endormie', 'mood.busy': 'occupée',
+  'mood.chill': 'Tranquille', 'mood.annoyed': 'Agacée', 'mood.fedup': 'À bout',
+  'npc.lines.warm': ['On dirait que tu es de bonne humeur.', 'Salut toi. Viens t’asseoir.',
+    'J’espérais que tu passes.', 'Juste à temps, en fait.'],
+  'npc.lines.neutral': ['Hm ?', 'Quoi ?', 'Oui ?', 'Ah, salut.', 'Je peux aider ?'],
+  'npc.lines.cool': ['...quoi ?', 'Tu veux quelque chose ?', 'Je suis là.', 'Mm.'],
+  'npc.lines.annoyed': ['Quoi encore.', 'Je suis un peu occupée.', 'Oui ? Et ?', 'Tu n’arrêtes pas.'],
+  'npc.lines.standoff': ['Laisse-moi de l’espace, s’il te plaît.', 'Je ne suis pas d’humeur.',
+    'Arrête. Sérieusement.', 'On parlera plus tard.'],
+  'npc.lines.sleepy': ['...mmh ? Je dormais.', 'Cinq minutes de plus ?', 'Zzz... oh. Bonjour.',
+    'C’est déjà le matin ?'],
+  'npc.lines.hiss': ['#! J’ai dit : ne me touche pas.', '#! Les mains. Loin. Maintenant.',
+    '#! Encore une et je crie — je crie déjà.', '#! Ça suffit. On parlera plus tard.', '#! Stop. STOP.'],
+  'npc.busy.study': ['Je suis à la moitié de la page...', 'Laisse-moi finir ce paragraphe.',
+    'Hm ? Oh — la lecture, oui.'],
+  'npc.busy.cook': ['Attention, la casserole est chaude.', 'Une seconde, je remue.',
+    'Ça sent bon, hein ? Presque prêt.'],
+  'npc.busy.eat': ['Je mange, attends.', 'C’est encore chaud. Tu veux goûter ?', 'Mmf — un instant.'],
+  'npc.busy.phone': ['Attends, je lis ça.', 'Une seconde, mon amie m’a écrit.', 'Ha — pardon. Tu disais ?'],
+  'npc.busy.vinyl': ['Attends le refrain, c’est le meilleur moment.', 'Chh. Ce passage.',
+    'La meilleure chanson du disque, franchement.'],
+  'npc.busy.water': ['J’arrose les plantes — une seconde.', 'Elles ont soif vers cette heure-là.',
+    'Celle-ci est enfin contente.'],
+  'npc.busy.tidy': ['Je range, donne-moi une minute.', 'Je suis en train de tout remettre en place.'],
+  'npc.busy.sleep': ['...mmh ? Je dors.', 'Cinq minutes de plus.', 'Zzz. ...hm ?'],
+  'npc.busy.idle': ['Oh — salut. Je ne t’avais pas vu.', 'Hé. Tu m’as fait peur.', 'Salut ! Quoi de neuf ?'],
+  'npc.echo.witness': ['Je t’ai vu — {line}', '{line} Oui, j’ai remarqué.', 'À ce sujet : {line}',
+    '{line} Ce n’est pas que je compte.'],
+  'npc.echo.mystery': ['Quelque chose cloche ici. {line}', '{line} Explique-moi ça.',
+    'J’y reviens toujours : {line}'],
+  'npc.echo.guest': ['On a de la visite. {line}', '{line} Sympa qu’ils passent.', '{line}'],
+  'npc.echo.poke': ['Tu n’arrêtes pas. {line}', '{line} C’est mon souvenir.'],
+  'npc.echo.interrupted': ['{line} Je ne me plains pas.', '{line} Mais oui.'],
+  'npc.echo.tidy': ['{line} C’est mieux comme ça.', '{line} Tu vois ? Mieux.'],
+  'npc.echo.default': ['{line}', 'Au fait — {line}', 'À propos : {line}'],
+  'npc.time.night': ['Il est tard. On s’arrête là ?', 'L’appart devient silencieux maintenant.',
+    'Passé minuit et je suis encore debout.'],
+  'npc.time.morning': ['Bonjour. La lumière est belle aujourd’hui.', 'Le café d’abord, la conversation ensuite.'],
+  'npc.time.evening': ['C’est la belle lumière. Regarde.', 'C’est douillet à cette heure-ci.'],
+  'npc.time.day': ['Belle lumière ici, maintenant.', 'La journée se passe bien, franchement.'],
+  'npc.act.talk': ['On devrait faire ça plus souvent.', 'Bon, c’était une bonne discussion.',
+    'J’aime bien te parler, en fait.', 'Raconte-moi la suite plus tard.'],
+  'npc.act.invite': ['Passer du temps ? Je suis partante.', 'Oui — installons-nous bien.',
+    'Une minute et je suis toute à toi.', 'C’est agréable. Vraiment.'],
+  'npc.act.gift': ['Pour moi ? Il ne fallait pas.', 'Oh. Ça va aller près de la fenêtre.',
+    'Bon, j’adore. Ne le dis à personne.'],
+  'npc.act.apologize': ['Merci. Ça aide.', 'J’apprécie que tu le dises.', 'D’accord. On va bien.',
+    'Excuses acceptées. Respire.'],
+  'npc.act.prank': ['Hé. Pas drôle.', 'J’ai vu. Noté.', 'Tu marches sur des œufs.',
+    'Encore une et j’éteins quelque chose.']
+});
+Object.assign(I18N_TEXT.fr, {
+  'mem.verb.move': 'déplacé', 'mem.verb.remove': 'retiré', 'mem.verb.rotate': 'tourné',
+  'mem.verb.spawn': 'ajouté', 'mem.verb.state': 'changé', 'mem.verb.nudge': 'secoué',
+  'mem.witness': 'Tu as {verb} « {item} ».', 'mem.mystery': '« {item} » n’est plus pareil.',
+  'mem.noticeMoved': '« {item} » a bougé…', 'mem.noticeChanged': 'Hm, « {item} » a changé.',
+  'mem.uneaseThing': 'C’était là avant ?', 'mem.uneaseCorner': 'Tout ce coin était là avant ?',
+  'mem.watered': 'J’ai arrosé « {item} ».', 'mem.tidied': 'J’ai rangé « {item} ».',
+  'mem.tidyGone': '« {item} » n’est plus là.', 'mem.noMore': 'Plus de « {item} » par terre.',
+  'mem.stageUp': 'Humeur qui change : {mood}', 'mem.stageDown': 'Ça se calme : {mood}',
+  'mem.brewed': 'Café filtre tout doux. L’appart sent la boulangerie.',
+  'mem.read': 'Lu quelques pages près de la fenêtre, perdu le fil.',
+  'mem.slept': 'Réveillée. Quelque chose a changé ici.',
+  'mem.cooked': 'Fait quelque chose de chaud sur la petite cuisinière.',
+  'mem.ate': 'Assise et mangé un vrai repas.',
+  'mem.called': 'Longue conversation téléphonique avec une amie.',
+  'mem.music': 'Mis un disque et dansé dans la pièce.',
+  'mem.interrupted': 'Un objet personnel a disparu pendant une activité.',
+  'mem.poked': 'Touchée, j’ai répondu.', 'mem.hissed': 'Touchée jusqu’au sifflement.',
+  'mem.chose': 'Le joueur a choisi « {action} ».', 'mem.nothing': 'rien ne s’est encore passé.',
+  'mem.pokeLine': ['Attends... c’est parti où ?', 'J’étais en train de m’en servir.',
+    'Une minute sans interruption, possible ?'],
+  'mem.boundary': ['Tu peux arrêter de réorganiser toute ma vie ?',
+    'Je m’en servais. Je m’en servais vraiment.', 'Il faut poser des limites.'],
+  'mem.lovely': 'Oh, ça rend la pièce plus jolie.',
+  'mem.hangOn': 'Attends... ça n’était pas là avant.',
+  'dbg.title': 'Télémétrie de la colocataire', 'dbg.logTitle': 'Journal mémoire / émotion',
+  'dbg.row.clock': 'horloge', 'dbg.row.fps': 'fps', 'dbg.row.mood': 'humeur', 'dbg.row.doing': 'activité',
+  'dbg.row.known': 'connus', 'dbg.row.room': 'pièce', 'dbg.row.energy': 'énergie',
+  'dbg.row.caffeine': 'caféine', 'dbg.row.cozy': 'douillet', 'dbg.row.suspicion': 'méfiance',
+  'dbg.row.tolerance': 'tolérance',
+  'dbg.known': '{n} objets · {ghosts} fantômes', 'dbg.room': 'bazar {props} · secs {dry} · lampes {lamps}',
+  'hint.line1': '<b>Molette</b> zoom &nbsp;·&nbsp; <b>glisser</b> déplacer &nbsp;·&nbsp; <b>clic</b> objets',
+  'hint.line2': '<b>R</b> tourner &nbsp;·&nbsp; <b>E</b> état &nbsp;·&nbsp; <b>Espace</b> pause &nbsp;·&nbsp; <b>D</b> debug',
+  'start.title': 'TINY ROOM', 'start.sub': 'Colocataire réactive',
+  'start.blurb': 'Un appartement botanique et lo-fi. Ta colocataire suit ses habitudes — café, plantes, vinyles, la fenêtre ensoleillée. Bouge ses affaires et regarde.',
+  'start.begin': '▶ clique pour commencer', 'start.lang': 'Langue',
+  'start.k.drag': 'Glisse un objet', 'start.v.drag': 'prends-le et pose-le ailleurs',
+  'start.k.re': 'R / E', 'start.v.re': 'tourner, ou changer lampe / robinet / plante d’état',
+  'start.k.her': 'Clique sur elle', 'start.v.her': 'elle réagit aussitôt — double-clic pour Parler / Cadeau / Blague',
+  'start.k.chaos': 'Mode chaos', 'start.v.chaos': 'un clic secoue · double-clic cache un objet',
+  'start.k.mp': 'Multijoueur', 'start.v.mp': 'partage un code — les visiteurs entrent en direct',
+  'start.k.d': 'D', 'start.v.d': 'debug : cône de vision, chemin A*, fantômes de mémoire',
+  'start.invite': 'Salon', 'start.visitors': '{n} visite(s)'
+});
+/* ------------------------------------------------------------------ ZH */
+Object.assign(I18N_TEXT.zh, {
+  'hud.decorate': '装饰', 'hud.chaos': '捣乱', 'hud.observe': '观察', 'hud.photo': '拍照',
+  'hud.rotate': '旋转', 'hud.state': '状态', 'hud.remove': '移除', 'hud.drawer': '抽屉',
+  'hud.spd': '速度', 'hud.multiplayer': '联机', 'hud.snd': '声音', 'hud.dbg': '调试',
+  'hud.reset': '重置', 'hud.lang': '语言',
+  'tip.decorate': '装饰（1）', 'tip.chaos': '捣乱／轻推（2）', 'tip.observe': '观察 — 隐藏界面（3）',
+  'tip.photo': '拍照模式 — 下载 PNG（4）', 'tip.rotate': '旋转手中的物品（R）',
+  'tip.state': '切换状态（E）', 'tip.remove': '移除手中的物品（X）',
+  'tip.drawer': '家具与植物抽屉（Tab）', 'tip.pause': '暂停（空格）',
+  'tip.sound': '声音开／关', 'tip.debug': '调试面板（D）',
+  'tip.reset': '重置房间与室友记忆（会先确认）', 'tip.mp': '联机／房间码',
+  'tip.lang': '语言 · English, Español, Français, 中文',
+  'cat.seating': '座椅', 'cat.surface': '桌台', 'cat.storage': '收纳', 'cat.comfort': '休憩',
+  'cat.plants': '植物', 'cat.light': '灯光', 'cat.rugs': '地毯', 'cat.props': '小物',
+  'cat.kitchen': '厨房', 'cat.wall': '墙面',
+  'furn.sofa': '鼠尾草沙发', 'furn.armchair': '扶手椅', 'furn.bed': '舒适床铺',
+  'furn.coffeeTable': '茶几', 'furn.desk': '书桌', 'furn.chair': '办公椅',
+  'furn.stool': '木凳', 'furn.sideTable': '边桌', 'furn.nightstand': '床头柜',
+  'furn.coffeeStation': '手冲咖啡台', 'furn.credenza': '黑胶矮柜', 'furn.bookshelf': '书架',
+  'furn.floorLamp': '落地灯', 'furn.rugWoven': '编织地毯', 'furn.rugRound': '圆形地毯',
+  'furn.plantMonstera': '龟背竹', 'furn.plantSnake': '虎尾兰', 'furn.plantPothos': '绿萝盆栽',
+  'furn.plantFern': '蕨类', 'furn.plantSmall': '陶瓷花盆', 'furn.mug': '陶瓷马克杯',
+  'furn.kettle': '水壶', 'furn.dripper': '手冲滤杯', 'furn.recordPlayer': '唱片机',
+  'furn.vinylSleeve': '唱片封套', 'furn.bookStack': '一摞书', 'furn.laptop': '笔记本电脑',
+  'furn.candle': '蜡烛', 'furn.tableLamp': '台灯', 'furn.wateringCan': '浇水壶',
+  'furn.cushion': '针织靠垫', 'furn.vase': '花瓶与花枝', 'furn.stove': '小炉灶',
+  'furn.diningTable': '餐桌', 'furn.pot': '汤锅', 'furn.plate': '餐盘', 'furn.phone': '手机',
+  'furn.foodBowl': '面碗', 'furn.poster': '植物画', 'furn.__unknown': '？',
+  'state.dry': '缺水', 'state.watered': '已浇水', 'state.neat': '整齐', 'state.unmade': '未整理',
+  'state.empty': '空', 'state.full': '满', 'state.served': '已盛好', 'state.simmering': '小火慢炖',
+  'state.hot_meal': '热饭', 'state.off': '关', 'state.on': '开', 'state.spinning': '播放中',
+  'state.unlit': '未点燃', 'state.lit': '已点燃', 'state.closed': '合上', 'state.open': '打开',
+  'state.screen_on': '屏幕亮着', 'state.idle': '待机', 'state.default': '默认',
+  'reason.blocked': '被挡住了', 'reason.outside_the_room': '在房间之外',
+  'reason.needs_a_wall': '需要靠墙', 'reason.the_wall_is_covered_there': '那面墙已经被占用了',
+  'reason.she_is_standing_there': '她正站在那里',
+  'reason.nothing_to_put_it_on': '没有可以放上去的台面',
+  'reason.nothing_to_put_it_on_there': '那里没有可以放的东西',
+  'reason.unknown_item': '未知物品'
+});
+Object.assign(I18N_TEXT.zh, {
+  'toast.notThere': '那里不行 — {reason}。', 'toast.placed': '已放置{item}。',
+  'toast.itemOn': '{item}放在{parent}上了。', 'toast.placedOnProp': '已放在{parent}上。',
+  'toast.removed': '已移走{item}。', 'toast.noStates': '{item}没有可切换的状态。',
+  'toast.stateNow': '{item}：{state}', 'toast.noFit': '这样放不下。',
+  'toast.noRoom': '那里没有空间。', 'toast.gone': '……它刚刚还在这里。',
+  'toast.soundOn': '声音已开', 'toast.soundOff': '声音已关',
+  'toast.photoBad': '相机卡住了 — 没有照片。', 'toast.photoSaved': '照片已保存 · {file}',
+  'toast.reset': '房间已重置 — 崭新的一天。',
+  'toast.welcome': '动动她的东西 — 她会注意到。',
+  'toast.needsTime': '她还需要 {time} 秒 — 或者一句道歉。', 'toast.mood': '心情：{mood}',
+  'toast.joining': '正在进入房间 {room}…', 'toast.roomLive': '房间 {room} 已开启 — 把房间码发出去。',
+  'toast.joined': '已加入房间 {room}。', 'toast.hostLeft': '房主离开了房间。',
+  'toast.codeTaken': '这个房间码被占用了 — 已换新的。',
+  'toast.noRoomOpen': '这里没有开着的 {room} 房间。',
+  'toast.lostRoom': '与房间 {room} 断开 — 房主可能已经离开。',
+  'toast.noRoomNet': '网络上还没有 {room} 房间。',
+  'toast.mpError': '联机：{code}', 'toast.leftRoom': '已离开房间。',
+  'toast.blocked': '连接被拦截或超时 — 请检查广告／追踪拦截器',
+  'toast.needCode': '请输入 4 个字符的房间码。',
+  'toast.inviteCopied': '邀请已复制 — 房间 {room}。', 'toast.roomCode': '房间码：{room}',
+  'toast.joinedName': '{name} 进入了房间。',
+  'mp.title': '联机 · 房间码', 'mp.copy': '复制邀请链接', 'mp.leave': '离开',
+  'mp.nameLabel': '你的名字 · 你的装扮', 'mp.look': '装扮 {n}', 'mp.join': '加入房间',
+  'mp.newCode': '换一个码', 'mp.namePh': '你', 'mp.codePh': '房间码',
+  'mp.avatarAlt': '你的形象预览',
+  'mp.note.idle': '点对点，无服务器。把链接发出去 — 访客会走进同一间公寓。',
+  'mp.note.local': '这个页面不在网页服务器上，房间只在<b>本机</b>运行。用 http(s) 打开才能让真正的访客进来。',
+  'mp.note.host': '房间 <b>{room}</b> 已开启。你是房主 — 请保持这个标签页打开。',
+  'mp.note.guest': '房间 <b>{room}</b> 已开启。你以访客身份加入。',
+  'mp.tip': '提示：严格的广告／追踪拦截器（<b>Brave Shields</b>、uBlock、Safari 锁定模式）可能会切断 <b>*.github.io</b> 上的 WebRTC 信令。如果朋友一直连不上，请为本页允许该域名后重新加入。',
+  'mp.you': '你', 'mp.host': '房主', 'mp.guest': '访客', 'mp.at': '在 {pos}',
+  'mp.waveRow': '挥手', 'mp.lookTitle': '看看 {name}', 'mp.waveTitle': '向 {name} 挥手',
+  'mp.none': '还没有访客', 'mp.connecting': '连接中…',
+  'mp.statusHosting': '开房中', 'mp.statusJoining': '加入中', 'mp.statusLive': '在线',
+  'mp.statusLocal': '本机', 'mp.statusOffline': '离线',
+  'mp.saidAlone': '自言自语？我也是。', 'mp.hi5Room': '隔着房间击掌 — 记下了。',
+  'mp.hi5Nobody': '击掌！……没人。', 'mp.waveAt': '在向 {name} 挥手？真有礼貌。',
+  'mp.company': ['哦 — 有客人来了。', '有人走进来了！', '嗨！进来坐，进来坐。'],
+  'mp.chat': ['这地方不错！', '这张沙发挺合适。', '你在浇花吗？', '我挪了一把椅子，抱歉。',
+    '这盏灯是新的吗？', '等一下 — 咖啡。', '这间公寓越来越有样子了。', '我只是四处看看。'],
+  'vis.title': '访客互动', 'vis.who': '访客', 'vis.wave': '挥手',
+  'vis.emote': '发送表情', 'vis.chat': '快捷聊天', 'vis.hi5': '击掌', 'vis.close': '关闭'
+});
+Object.assign(I18N_TEXT.zh, {
+  'npc.title': '室友', 'npc.atHome': '在家', 'npc.interact': '互动',
+  'npc.friend': '好感', 'npc.irritation': '烦躁',
+  'npc.talk': '聊天', 'npc.invite': '一起坐坐', 'npc.gift': '送礼物', 'npc.apologize': '道歉',
+  'npc.prank': '恶作剧', 'npc.leave': '让她安静', 'npc.locked': '暂时不说话（{time}秒）',
+  'npc.you': '你', 'npc.guest': '某位客人', 'npc.panelAlt': '与室友互动',
+  'npc.prompt': ['嘿，有事吗？', '嗯？我在这儿。', '嗨，你找我？', '嗯？'],
+  'npc.refused': ['还不行，我还在生气。', '给我一分钟。或者一句道歉。', '……以后吧，很久以后。',
+    '不行，发生了那种事就不行。'],
+  'act.study': '在学习', 'act.cook': '在做饭', 'act.eat': '在吃饭', 'act.phone': '在打电话',
+  'act.vinyl': '在放唱片', 'act.water': '在浇花', 'act.tidy': '在收拾', 'act.sleep': '在小睡',
+  'act.idle': '安静着', 'act.walking': '走动中',
+  'mood.neutral': '平静', 'mood.happy': '愉快', 'mood.sad': '低落', 'mood.angry': '生气',
+  'mood.suspicious': '起疑', 'mood.sleepy': '困倦', 'mood.busy': '忙碌',
+  'mood.chill': '悠闲', 'mood.annoyed': '烦躁', 'mood.fedup': '受够了',
+  'npc.lines.warm': ['你看起来心情不错。', '嘿，过来坐。', '我正等着你过来。', '其实时间刚刚好。'],
+  'npc.lines.neutral': ['嗯？', '怎么了？', '有事吗？', '哦，嗨。', '需要我帮忙吗？'],
+  'npc.lines.cool': ['……干什么？', '你有事吗？', '我就在这儿。', '嗯。'],
+  'npc.lines.annoyed': ['又怎么了。', '我有点忙。', '是吗？然后呢？', '你一直在这样。'],
+  'npc.lines.standoff': ['请给我一点空间。', '我现在没心情。', '停，说真的。', '我们改天再聊。'],
+  'npc.lines.sleepy': ['……嗯？我睡着了。', '再给我五分钟？', '呼……哦，你好。', '已经早上了吗？'],
+  'npc.lines.hiss': ['#! 我说了别戳我。', '#! 手，拿开，现在。',
+    '#! 再来一次我就喊 — 我已经在喊了。', '#! 就这样吧，以后再说。', '#! 停。停！'],
+  'npc.busy.study': ['这页我刚看到一半……', '让我把这段读完。', '嗯？哦 — 对，我在看书。'],
+  'npc.busy.cook': ['小心，锅还烫着。', '等一下，我在搅。', '闻着不错吧？马上好。'],
+  'npc.busy.eat': ['我在吃饭，等一下。', '这个还热着，要不要尝一口？', '嗯嗯 — 一会儿。'],
+  'npc.busy.phone': ['等一下，我在看这条。', '稍等，朋友发消息来了。', '哈 — 抱歉，你刚说什么？'],
+  'npc.busy.vinyl': ['等副歌，最好听的就是那段。', '嘘，这一段。', '这张里最好的歌，真的。'],
+  'npc.busy.water': ['就是浇个花 — 马上好。', '它们现在正渴着。', '这盆终于开心了。'],
+  'npc.busy.tidy': ['我在收拾，给我一分钟。', '我正把东西放回去。'],
+  'npc.busy.sleep': ['……嗯？我睡着了。', '再睡五分钟。', '呼。……嗯？'],
+  'npc.busy.idle': ['哦 — 嗨，我没看到你在。', '嘿，你吓到我了。', '嗨！怎么了？'],
+  'npc.echo.witness': ['我看到了 — {line}', '{line} 是的，我注意到了。', '说到这个：{line}',
+    '{line} 也不是我在记仇。'],
+  'npc.echo.mystery': ['这里有点不对劲。{line}', '{line} 解释一下。', '我一直想着这件事：{line}'],
+  'npc.echo.guest': ['我们有客人了。{line}', '{line} 他们能来真好。', '{line}'],
+  'npc.echo.poke': ['你一直这样。{line}', '{line} 我记得的就是这样。'],
+  'npc.echo.interrupted': ['{line} 我不是在抱怨。', '{line} 但确实。'],
+  'npc.echo.tidy': ['{line} 这样更好。', '{line} 对吧？好多了。'],
+  'npc.echo.default': ['{line}', '顺便说一下 — {line}', '说到这个：{line}'],
+  'npc.time.night': ['很晚了，今天到这里？', '这个时候公寓会安静下来。', '过了午夜我还醒着。'],
+  'npc.time.morning': ['早上好，今天光线不错。', '先咖啡，再聊天。'],
+  'npc.time.evening': ['这是最好的光。看。', '这个时间屋里最舒服。'],
+  'npc.time.day': ['现在这里光线不错。', '今天过得还行，真的。'],
+  'npc.act.talk': ['我们应该多这样聊聊。', '好吧，聊得不错。', '其实我挺喜欢跟你说话的。', '剩下的以后再说。'],
+  'npc.act.invite': ['一起待会儿？好啊。', '好 — 好好坐下来。', '给我一分钟，我就全归你了。', '这样很好，真的。'],
+  'npc.act.gift': ['给我的？你不用这样的。', '哦，这个就放在窗边。', '好吧，我很喜欢。别跟别人说。'],
+  'npc.act.apologize': ['谢谢，这有用。', '谢谢你这么说。', '好吧，我们没事了。', '接受道歉，深呼吸。'],
+  'npc.act.prank': ['嘿，不好笑。', '我看见了，记下了。', '你现在很危险。', '再来一次我就关点什么。']
+});
+Object.assign(I18N_TEXT.zh, {
+  'mem.verb.move': '挪动了', 'mem.verb.remove': '移走了', 'mem.verb.rotate': '转动了',
+  'mem.verb.spawn': '添加了', 'mem.verb.state': '改变了', 'mem.verb.nudge': '推了一下',
+  'mem.witness': '你{verb}{item}。', 'mem.mystery': '{item}不一样了。',
+  'mem.noticeMoved': '那个{item}被动过了……', 'mem.noticeChanged': '嗯，{item}变了。',
+  'mem.uneaseThing': '那个东西以前在这里吗？', 'mem.uneaseCorner': '那一整角以前在这里吗？',
+  'mem.watered': '给{item}浇了水。', 'mem.tidied': '把{item}收好了。',
+  'mem.tidyGone': '{item}不见了。', 'mem.noMore': '地上没有{item}了。',
+  'mem.stageUp': '心情变化：{mood}', 'mem.stageDown': '冷静下来：{mood}',
+  'mem.brewed': '慢慢冲了一杯手冲，屋里像面包房一样。',
+  'mem.read': '在窗边读了几页，然后走神了。',
+  'mem.slept': '醒了，这里感觉有点不一样。',
+  'mem.cooked': '在小炉灶上做了点热的。',
+  'mem.ate': '坐下来好好吃了一顿。',
+  'mem.called': '跟朋友煲了很久的电话。',
+  'mem.music': '放了张唱片，在屋里转了转。',
+  'mem.interrupted': '做事的时候，一件私人物品不见了。',
+  'mem.poked': '被戳了一下，回应了。', 'mem.hissed': '被戳到发出嘶声。',
+  'mem.chose': '玩家选择了「{action}」。', 'mem.nothing': '还没有发生任何事。',
+  'mem.pokeLine': ['等等……那东西去哪了？', '我正用到一半。', '能让我安静一分钟吗？'],
+  'mem.boundary': ['能不能别再改我整个生活？', '我在用那个，我真的在用。', '我们得划点界限。'],
+  'mem.lovely': '哦，这样屋子好看多了。',
+  'mem.hangOn': '等等……那个以前肯定不在那儿。',
+  'dbg.title': '室友遥测', 'dbg.logTitle': '记忆 / 情绪日志',
+  'dbg.row.clock': '时间', 'dbg.row.fps': '帧率', 'dbg.row.mood': '心情', 'dbg.row.doing': '正在做',
+  'dbg.row.known': '已知', 'dbg.row.room': '房间', 'dbg.row.energy': '精力',
+  'dbg.row.caffeine': '咖啡因', 'dbg.row.cozy': '舒适', 'dbg.row.suspicion': '疑心',
+  'dbg.row.tolerance': '容忍',
+  'dbg.known': '{n} 个物件 · {ghosts} 个残影', 'dbg.room': '杂物 {props} · 缺水 {dry} · 灯亮 {lamps}',
+  'hint.line1': '<b>滚轮</b> 缩放 &nbsp;·&nbsp; <b>拖动</b> 平移 &nbsp;·&nbsp; <b>点击</b> 物品',
+  'hint.line2': '<b>R</b> 旋转 &nbsp;·&nbsp; <b>E</b> 状态 &nbsp;·&nbsp; <b>空格</b> 暂停 &nbsp;·&nbsp; <b>D</b> 调试',
+  'start.title': 'TINY ROOM', 'start.sub': '会反应的室友',
+  'start.blurb': '一间植物系 lo-fi 公寓。你的室友按自己的节奏生活 — 咖啡、植物、黑胶、阳光下的窗。动动她的东西，看会发生什么。',
+  'start.begin': '▶ 点击任意处开始', 'start.lang': '语言',
+  'start.k.drag': '拖动物品', 'start.v.drag': '拿起来，放到别的地方',
+  'start.k.re': 'R / E', 'start.v.re': '旋转，或切换灯 / 水龙头 / 植物的状态',
+  'start.k.her': '点击她', 'start.v.her': '她会立刻回应 — 双击可聊天 / 送礼 / 恶作剧',
+  'start.k.chaos': '捣乱模式', 'start.v.chaos': '单击推一下 · 双击藏起一件物品',
+  'start.k.mp': '联机', 'start.v.mp': '分享房间码 — 访客会实时走进来',
+  'start.k.d': 'D', 'start.v.d': '调试：视野锥、A* 路径、记忆残影',
+  'start.invite': '房间', 'start.visitors': '{n} 位访客'
+});
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* ---------------------------------------------------------------------
+   3d. Late additions — kept in one place so the four languages never drift
+   ===================================================================== */
+Object.assign(I18N_TEXT.en, {
+  'mem.studied': 'Spent a focused stretch studying at the laptop.',
+  'mood.cozy': 'cozy', 'mood.curious': 'curious', 'mood.anxious': 'anxious'
+});
+Object.assign(I18N_TEXT.es, {
+  'mem.studied': 'Estuvo un buen rato concentrada en el portátil.',
+  'mood.cozy': 'acogida', 'mood.curious': 'curiosa', 'mood.anxious': 'inquieta'
+});
+Object.assign(I18N_TEXT.fr, {
+  'mem.studied': 'Un bon moment concentrée sur l’ordinateur.',
+  'mood.cozy': 'bien au chaud', 'mood.curious': 'curieuse', 'mood.anxious': 'nerveuse'
+});
+Object.assign(I18N_TEXT.zh, {
+  'mem.studied': '对着笔记本电脑专心学了一阵。',
+  'mood.cozy': '惬意', 'mood.curious': '好奇', 'mood.anxious': '不安'
+});
+/* the little barks she says while a routine job plays out, plus two rare
+   multiplayer edge-case toasts — same keys in all four languages */
+Object.assign(I18N_TEXT.en, {
+  'barks.study': 'A little study session. Then a break.',
+  'barks.studyAngry': 'I need to focus. Please.',
+  'barks.cook': 'Something warm for lunch. Careful, hot!',
+  'barks.eat': 'Finally, food. I was getting hungry.',
+  'barks.vinyl': 'Okay. This is the good part.',
+  'barks.phone': ['Hey! Just calling to say hi.', 'You will not believe what happened today.',
+    'I have five minutes. Tell me everything.'],
+  'toast.noPeer': 'No peer network — this room stays local.',
+  'toast.noCodes': 'This device is out of room codes.',
+  'npc.friends': 'Look at that — friends already.'
+});
+Object.assign(I18N_TEXT.es, {
+  'barks.study': 'Un ratito de estudio. Luego un descanso.',
+  'barks.studyAngry': 'Necesito concentrarme. Por favor.',
+  'barks.cook': 'Algo caliente para comer. ¡Cuidado, quema!',
+  'barks.eat': 'Por fin comida. Ya tenía hambre.',
+  'barks.vinyl': 'Vale. Esta es la buena parte.',
+  'barks.phone': ['¡Hola! Solo llamaba para saludar.', 'No te vas a creer lo de hoy.',
+    'Tengo cinco minutos. Cuéntamelo todo.'],
+  'toast.noPeer': 'Sin red de pares — esta sala se queda en local.',
+  'toast.noCodes': 'Este dispositivo se ha quedado sin códigos de sala.',
+  'npc.friends': 'Mira eso — ya tenemos amigos.'
+});
+Object.assign(I18N_TEXT.fr, {
+  'barks.study': 'Un petit moment de travail. Puis une pause.',
+  'barks.studyAngry': 'J’ai besoin de me concentrer. S’il te plaît.',
+  'barks.cook': 'Quelque chose de chaud pour le déjeuner. Attention, c’est brûlant !',
+  'barks.eat': 'Enfin de la nourriture. Je commençais à avoir faim.',
+  'barks.vinyl': 'Bon. Voilà le bon passage.',
+  'barks.phone': ['Salut ! Je appelais juste pour dire bonjour.', 'Tu ne vas pas croire ce qui est arrivé.',
+    'J’ai cinq minutes. Raconte-moi tout.'],
+  'toast.noPeer': 'Pas de réseau pair à pair — le salon reste en local.',
+  'toast.noCodes': 'Cet appareil n’a plus de codes de salon.',
+  'npc.friends': 'Regarde ça — déjà des amis.'
+});
+Object.assign(I18N_TEXT.zh, {
+  'barks.study': '学一小会儿，然后休息。',
+  'barks.studyAngry': '我需要专心。拜托。',
+  'barks.cook': '午饭做点热的。小心，很烫！',
+  'barks.eat': '终于吃饭了，我都饿了。',
+  'barks.vinyl': '好，这段最好听。',
+  'barks.phone': ['嗨！就是打个电话问候一下。', '你不会相信今天发生了什么。',
+    '我有五分钟，全都告诉我。'],
+  'toast.noPeer': '没有点对点网络 — 这个房间只在本机运行。',
+  'toast.noCodes': '这台设备的房间码用完了。',
+  'npc.friends': '看啊 — 已经有朋友了。'
+});
+
+/* =====================================================================
    4. GRID WORLD — object registry, footprints, occupancy, surfaces
    ===================================================================== */
 /* FURN dictionary is populated below (§4b / §4c). Fields:
@@ -750,12 +1800,40 @@ const GridWorld = {
     for (const o of this.objects) {
       if (o.hidden || (excludeId !== undefined && excludeId !== null && o.id === excludeId)) continue;
       if (!this.def(o).supportsObjects) continue;
-      const fp = this.footprint(o);
-      if (tx >= o.x && tx < o.x + fp.w && ty >= o.y && ty < o.y + fp.h) {
-        const h0 = this.surfaceH(o);
-        const h1 = best ? this.surfaceH(best) : -1;
-        if (!best || h0 > h1) best = o;
-      }
+      /* the FULL rotated footprint answers for every one of its tiles, never
+         just the origin tile: the dining table is 2x1 at rot 0 and 1x2 at
+         rot 1, and both of its tiles have to report "the table is here"     */
+      if (!this.coversTile(o, tx, ty)) continue;
+      if (!best) { best = o; continue; }
+      const h0 = this.surfaceH(o), h1 = this.surfaceH(best);
+      if (h0 > h1) best = o;
+      else if (h0 === h1 && this.sortKey(o) > this.sortKey(best)) best = o;
+    }
+    return best;
+  },
+  /* does this object's rotated footprint cover the tile? */
+  coversTile(o, tx, ty) {
+    if (!o || o.hidden) return false;
+    const fp = this.footprint(o);
+    return tx >= o.x && tx < o.x + fp.w && ty >= o.y && ty < o.y + fp.h;
+  },
+  /* The surface a whole prop is standing on. The anchor tile is checked first
+     (unchanged behaviour), then every other tile the prop covers — that is the
+     "plate at the far end of a 2x1 table" case: it overlaps the table even
+     though its own origin tile was never the one that offered the surface. */
+  surfaceUnder(o) {
+    if (!o) return null;
+    const here = this.surfaceAt(o.x, o.y, o.id);
+    if (here) return here;
+    const fp = this.footprint(o);
+    let best = null;
+    for (let j = 0; j < fp.h; j++) for (let i = 0; i < fp.w; i++) {
+      if (!i && !j) continue;
+      const s = this.surfaceAt(o.x + i, o.y + j, o.id);
+      if (!s) continue;
+      if (!best) { best = s; continue; }
+      const h0 = this.surfaceH(s), h1 = this.surfaceH(best);
+      if (h0 > h1 || (h0 === h1 && this.sortKey(s) > this.sortKey(best))) best = s;
     }
     return best;
   },
@@ -809,11 +1887,14 @@ const GridWorld = {
     for (const o of this.objects) {
       if (o.hidden) continue;
       if (!this.def(o).stack) continue;              /* only stackable props ride */
+      const cf = this.footprint(o);
       const p = o.on ? this.get(o.on) : null;
       if (p && this.isSurface(p)) {
         const fp = this.footprint(p);
-        const ox = clamp(o.ox | 0, 0, Math.max(0, fp.w - 1));
-        const oy = clamp(o.oy | 0, 0, Math.max(0, fp.h - 1));
+        /* the offsets are clamped against what the parent can actually hold,
+           so a rotated 1x2 table can never leave a prop half off its edge   */
+        const ox = clamp(o.ox | 0, 0, Math.max(0, fp.w - cf.w));
+        const oy = clamp(o.oy | 0, 0, Math.max(0, fp.h - cf.h));
         if (ox !== (o.ox | 0) || oy !== (o.oy | 0) ||
             o.x !== p.x + ox || o.y !== p.y + oy) {
           o.ox = ox; o.oy = oy; o.x = p.x + ox; o.y = p.y + oy;
@@ -821,14 +1902,18 @@ const GridWorld = {
         }
         continue;
       }
-      const surf = this.surfaceAt(o.x, o.y, o.id);
+      const surf = this.surfaceUnder ? this.surfaceUnder(o) : this.surfaceAt(o.x, o.y, o.id);
       if (!surf) {
         if (o.on || o.ox || o.oy) { o.on = null; o.ox = 0; o.oy = 0; fixed++; }
         continue;
       }
+      /* weld with accurate local offsets, clamped into the parent's footprint */
+      const sfp = this.footprint(surf);
       o.on = surf.id;
-      o.ox = o.x - surf.x;
-      o.oy = o.y - surf.y;
+      o.ox = clamp(o.x - surf.x, 0, Math.max(0, sfp.w - cf.w));
+      o.oy = clamp(o.y - surf.y, 0, Math.max(0, sfp.h - cf.h));
+      o.x = surf.x + o.ox;
+      o.y = surf.y + o.oy;
       fixed++;
     }
     return fixed;
@@ -869,7 +1954,14 @@ const GridWorld = {
     }
     o.x = x; o.y = y; o.rot = next;
     if (!turn) {
-      for (const c of kids) { c.x = o.x + (c.ox | 0); c.y = o.y + (c.oy | 0); }
+      /* a stale offset (an old save, a hand-written preset) is clamped into the
+         current footprint so nothing can ride along off the edge of the table */
+      for (const c of kids) {
+        const cf = this.footprint(c);
+        c.ox = clamp(c.ox | 0, 0, Math.max(0, fp.w - cf.w));
+        c.oy = clamp(c.oy | 0, 0, Math.max(0, fp.h - cf.h));
+        c.x = o.x + c.ox; c.y = o.y + c.oy;
+      }
       return;
     }
     const fp2 = this.footprint(o);
@@ -878,8 +1970,9 @@ const GridWorld = {
       if (turn === 1) { const nx = fp.h - 1 - oy; oy = ox; ox = nx; }
       else if (turn === 2) { ox = fp.w - 1 - ox; oy = fp.h - 1 - oy; }
       else { const nx = oy; oy = fp.w - 1 - ox; ox = nx; }
-      c.ox = clamp(ox, 0, fp2.w - 1);
-      c.oy = clamp(oy, 0, fp2.h - 1);
+      const cf = this.footprint(c);
+      c.ox = clamp(ox, 0, Math.max(0, fp2.w - cf.w));
+      c.oy = clamp(oy, 0, Math.max(0, fp2.h - cf.h));
       c.x = o.x + c.ox; c.y = o.y + c.oy;
     }
   },
@@ -2117,9 +3210,55 @@ const PixelText = {
   cache: new Map(),
   glyph(c) { return PIXEL_FONT[c] || PIXEL_FONT['?']; },
   width(text) { return Math.max(1, String(text).length * 4 - 1); },
+  /* The 3x5 bitmap font only knows ASCII, so a name like "NELA" is crisp and
+     a name like "GUSTAVO Ñ" or "小明" would come out as a row of '?' boxes.
+     canRender() answers whether *every* glyph is in the atlas; anything else
+     is drawn with the real canvas text fallback below, so accented letters
+     (á é í ó ú ñ ü ç) and Chinese characters never render blank or garbled. */
+  canRender(text) {
+    const t = String(text === undefined || text === null ? '' : text).toUpperCase();
+    for (let i = 0; i < t.length; i++) if (!PIXEL_FONT[t[i]]) return false;
+    return true;
+  },
+  /* wide-glyph fallback: a tiny canvas painted with the browser's own font.
+     It is cached exactly like the bitmap version, so a nametag costs nothing
+     after the first frame, and the caller blits it the same way.            */
+  textCanvas(text, color) {
+    const t = String(text === undefined || text === null ? '' : text).slice(0, 24);
+    const px = 5;                                   /* matches the 3x5 cap height */
+    const cv = document.createElement('canvas');
+    const ctx = cv.getContext && cv.getContext('2d');
+    if (!ctx) { cv.width = Math.max(1, this.width(t)); cv.height = 5; return { canvas: cv, w: cv.width, h: cv.height }; }
+    const font = '600 7px "Lucida Console","Courier New",monospace';
+    ctx.font = font;
+    const wide = /[\u0400-\u9fff\uf900-\ufaff\uac00-\ud7af]/.test(t);
+    let mw = 0;
+    try { mw = ctx.measureText(t).width || 0; } catch (e) { mw = 0; }
+    if (!(mw > 0)) mw = Math.max(1, t.length * (wide ? 8 : 5));
+    cv.width = Math.max(1, Math.ceil(mw) + 2);
+    cv.height = px + 2;
+    const c2 = cv.getContext('2d');
+    c2.font = font;
+    c2.textBaseline = 'top';
+    c2.imageSmoothingEnabled = false;
+    c2.fillStyle = '#' + ((color >>> 0) & 0xffffff).toString(16).padStart(6, '0');
+    c2.fillText(t, 1, 1);
+    return { canvas: cv, w: cv.width, h: cv.height, soft: true };
+  },
   get(text, color) {
-    const t = String(text === undefined || text === null ? '' : text).toUpperCase().slice(0, 24);
+    const raw = String(text === undefined || text === null ? '' : text);
     const col = color || U32.cream;
+    if (!this.canRender(raw)) {
+      /* non-ASCII: keep the cache key on the raw string, not the uppercased one */
+      const key = 'soft|' + raw.slice(0, 24) + '|' + (col >>> 0);
+      let s = this.cache.get(key);
+      if (s) return s;
+      if (this.cache.size > 220) this.cache.clear();
+      s = this.textCanvas(raw, col);
+      this.cache.set(key, s);
+      return s;
+    }
+    const t = raw.toUpperCase().slice(0, 24);
     const key = t + '|' + (col >>> 0);
     let c = this.cache.get(key);
     if (c) return c;
@@ -2914,6 +4053,11 @@ const MemorySystem = {
   needs: { energy: 0.62, caffeine: 0.34, coziness: 0.5, suspicion: 0.06, tolerance: 0.72 },
   stage: 1,
   stageNames: ['', 'Chill', 'Annoyed', 'Fed Up'],
+  /* the same three words in the active language (debug row, mood toast) */
+  stageName(s) {
+    const key = ['mood.chill', 'mood.chill', 'mood.annoyed', 'mood.fedup'][clamp(s | 0, 0, 3)];
+    return I18N.t(key);
+  },
   known: { objects: new Map(), types: {}, sawClutter: 0 },
   events: [],
   facts: { plantLover: 0, neatFreak: 0, editCount: 0, watered: 0, coffee: 0, nights: 0 },
@@ -2997,9 +4141,9 @@ const MemorySystem = {
           this.noticeT.set(o.id, t);
           this.seenPlayerEditAt = t;
           this.bump('suspicion', moved ? 0.05 : 0.03);
-          const label = world.def(o).label.toLowerCase();
+          const label = I18N.furnOf(o);
           this.remember('notice',
-            moved ? 'That ' + label + ' moved…' : 'Hm, the ' + label + ' changed.',
+            I18N.t(moved ? 'mem.noticeMoved' : 'mem.noticeChanged', { item: label }),
             { x: o.x, y: o.y }, { key: 'notice:' + o.id });
         }
       }
@@ -3023,7 +4167,7 @@ const MemorySystem = {
       this.lastCensus = t;
       this.bump('suspicion', Math.min(0.05, ghosts * 0.006));
       if (ghosts >= 3 && Math.random() < 0.35) {
-        this.remember('unease', 'Was that ' + (ghosts > 5 ? 'whole corner' : 'thing') + ' here before?', { x: npc.tileX, y: npc.tileY });
+        this.remember('unease', I18N.t(ghosts > 5 ? 'mem.uneaseCorner' : 'mem.uneaseThing'), { x: npc.tileX, y: npc.tileY });
       }
     }
   },
@@ -3072,12 +4216,12 @@ const MemorySystem = {
     if (seen) {
       this.bump('suspicion', kind === 'spawn' ? 0.09 : kind === 'remove' ? 0.12 : 0.06);
       if (obj) {
-        const verb = { move: 'moved', remove: 'removed', rotate: 'rotated', spawn: 'placed', nudge: 'nudged', state: 'changed' }[kind] || 'changed';
-        this.remember('witness', 'You ' + verb + ' the ' + (GridWorld.def(obj).label || 'thing') + '.',
+        const verb = I18N.t('mem.verb.' + (['move', 'remove', 'rotate', 'spawn', 'nudge', 'state'].indexOf(kind) >= 0 ? kind : 'state'));
+        this.remember('witness', I18N.t('mem.witness', { verb, item: I18N.furnOf(obj) }),
           { x: obj.x, y: obj.y }, { key: kind + ':' + obj.id });
       }
     } else if (obj) {
-      this.remember('mystery', 'The ' + (GridWorld.def(obj).label || 'thing') + ' is different now.',
+      this.remember('mystery', I18N.t('mem.mystery', { item: I18N.furnOf(obj) }),
         { x: obj.x, y: obj.y }, { key: kind + ':' + obj.id });
     }
   },
@@ -3140,7 +4284,9 @@ const MemorySystem = {
     if (s === this.stage) return;
     const up = s > this.stage;
     this.stage = s;
-    this.remember('stage', up ? 'Mood shifting: ' + this.stageNames[s].toLowerCase() : 'Settling down: ' + this.stageNames[s].toLowerCase());
+    this.remember('stage', I18N.t(up ? 'mem.stageUp' : 'mem.stageDown', {
+      mood: I18N.lang === 'en' ? this.stageName(s).toLowerCase() : this.stageName(s)
+    }));
     if (typeof Speech !== 'undefined' && Speech.onStageChange) Speech.onStageChange(s, up);
   },
   emotion(npc) {
@@ -3698,7 +4844,7 @@ const NPCAgent = {
             MemorySystem.facts.watered++;
             n.coziness = clamp(n.coziness + 0.07, 0, 1);
             n.tolerance = clamp(n.tolerance + 0.02, 0, 1);
-            MemorySystem.remember('water', 'Watered the ' + world.def(plant).label.toLowerCase() + '.', { x: plant.x, y: plant.y });
+            MemorySystem.remember('water', I18N.t('mem.watered', { item: I18N.furnOf(plant) }), { x: plant.x, y: plant.y });
             if (typeof Renderer !== 'undefined' && Renderer.sparkle) Renderer.sparkle(plant);
           }
           break;
@@ -3735,11 +4881,11 @@ const NPCAgent = {
       const type = prop.type, state = prop.state, rot = prop.rot;
       world.remove(prop);
       world.add(type, dest.x, dest.y, rot, { state, on: dest.id });
-      MemorySystem.remember('tidy', 'Put the ' + def.label.toLowerCase() + ' away.', { x: dest.x, y: dest.y });
+      MemorySystem.remember('tidy', I18N.t('mem.tidied', { item: I18N.furnOf(prop) }), { x: dest.x, y: dest.y });
     } else {
       prop.hidden = true;
-      MemorySystem.remember('tidy', 'That ' + def.label.toLowerCase() + ' is gone now.', { x: prop.x, y: prop.y });
-      if (MemorySystem.stage >= 3) MemorySystem.note('No more ' + def.label.toLowerCase() + 's on the floor.');
+      MemorySystem.remember('tidy', I18N.t('mem.tidyGone', { item: I18N.furnOf(prop) }), { x: prop.x, y: prop.y });
+      if (MemorySystem.stage >= 3) MemorySystem.note(I18N.t('mem.noMore', { item: I18N.furnOf(prop) }));
     }
     MemorySystem.bump('tolerance', 0.03);
     AudioEngine.playPlace(AudioEngine.materialFor(prop.type));
@@ -3845,7 +4991,7 @@ const Speech = {
       NPCAgent.say(text, 6.5);
       NPCAgent.emoteNow(up ? (stage === 3 ? 'anger' : '!') : 'heart', 3);
     }
-    if (typeof Toast !== 'undefined') Toast.show('Mood: ' + MemorySystem.stageNames[stage], up ? 'bad' : 'good');
+    if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.mood', { mood: MemorySystem.stageName(stage) }), up ? 'bad' : 'good');
     AudioEngine.sfx(up ? 'error' : 'chime');
     if (stage >= 2) MemorySystem.note(this.pick('noteLeave', stage));
   }
@@ -3905,6 +5051,26 @@ const InteractionController = {
   pick(sx, sy) {
     if (typeof Renderer === 'undefined' || !Renderer.pickAt) return null;
     return Renderer.pickAt(sx, sy);
+  },
+  /* ---- props beat the roommate's hitbox -------------------------------
+     A plate, a mug or a bowl sitting on a table beside her is *small art in
+     front of a big hitbox*: her sprite is tall, so a click aimed at the prop
+     lands on her body rect first and the room answers with dialogue instead
+     of letting the player pick the thing up. So before her hitbox is honoured
+     we look for a stackable prop whose painted pixels are literally under the
+     cursor. Floor furniture (rugs, sofas, tables) keeps its normal depth
+     order, so clicking *her* still opens the reaction menu.                */
+  propAt(sx, sy) {
+    const hit = (typeof Renderer !== 'undefined') ? Renderer.hit : null;
+    if (!hit || !hit.length || !Renderer.entryAt) return null;
+    for (let i = hit.length - 1; i >= 0; i--) {
+      const e = hit[i];
+      const o = e && e.o;
+      if (!o || o.isNPC || o.isVisitor || !o.id) continue;
+      if (!GridWorld.def(o).stack) continue;         /* only tabletop props */
+      if (Renderer.entryAt(e, sx, sy)) return o;
+    }
+    return null;
   },
   /* ---- surface-aware drop targeting ----------------------------------
      Stackable props are aimed at the *painted top* of the furniture, which is
@@ -3997,7 +5163,12 @@ const InteractionController = {
     if (t - this._hoverT < 40) return this.cursor;
     this._hoverT = t;
     const canPick = this.enabled && !this.drag && !this.pending && this.mode !== 'photo';
-    const hit = canPick ? this.pick(sx, sy) : null;
+    let hit = canPick ? this.pick(sx, sy) : null;
+    /* the cursor must agree with onDown: over a plate it is a grab, not a poke */
+    if (hit && hit.isNPC) {
+      const prop = this.propAt(sx, sy);
+      if (prop) hit = prop;
+    }
     let id = null, npc = false, interactive = false;
     if (hit && hit.isNPC) npc = true;
     else if (hit) { id = hit.id; interactive = this.isInteractive(hit); }
@@ -4051,7 +5222,12 @@ const InteractionController = {
       return;
     }
     if (this.pending) { this.dropNew(); return; }
-    const hit = this.pick(sx, sy);
+    let hit = this.pick(sx, sy);
+    /* a tabletop prop under the cursor wins over her (tall) hitbox */
+    if (hit && hit.isNPC) {
+      const prop = this.propAt(sx, sy);
+      if (prop) hit = prop;
+    }
     if (typeof InteractionUI !== 'undefined') InteractionUI.close();
     /* another human is a first-class pick too: one click raises their bar */
     if (hit && hit.isVisitor) {
@@ -4147,11 +5323,19 @@ const InteractionController = {
     this.ghost.show = false;
     if (!chk.ok) {
       AudioEngine.sfx('error');
-      if (typeof Toast !== 'undefined') Toast.show('Not there — ' + chk.reason + '.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.notThere', { reason: I18N.reason(chk.reason) }), 'bad');
       return;
     }
     if (t.x === d.x0 && t.y === d.y0 && (parent ? parent.id : null) === d.on0) return;
     this.commitMove(obj, t.x, t.y, parent);
+  },
+  /* the display name of an object (or a bare type) in the active language */
+  itemName(o) { return I18N.furn(o && o.type ? o.type : o); },
+  /* English labels are lower-cased inside a sentence; translated ones already
+     read correctly on their own ("Taza de cerámica" keeps its capital)      */
+  itemLower(o) {
+    const n = this.itemName(o);
+    return I18N.lang === 'en' ? n.toLowerCase() : n;
   },
   commitMove(obj, nx, ny, parent) {
     GridWorld.move(obj, nx, ny, obj.rot);
@@ -4159,7 +5343,7 @@ const InteractionController = {
     this.settle();
     AudioEngine.playPlace(AudioEngine.materialFor(obj.type));
     if (parent && obj.on === parent.id) {
-      if (typeof Toast !== 'undefined') Toast.show('Placed on the ' + GridWorld.def(parent).label.toLowerCase() + '.', 'good');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.placedOnProp', { parent: this.itemLower(parent) }), 'good');
     }
     this.register('move', obj);
   },
@@ -4180,7 +5364,7 @@ const InteractionController = {
       /* whatever was resting on it vanishes with it — no floating orphans */
       for (const c of GridWorld.allChildren(obj)) c.hidden = true;
       AudioEngine.sfx('thud');
-      if (typeof Toast !== 'undefined') Toast.show('…that was here a second ago.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.gone'), 'bad');
       this.register('remove', obj);
       return;
     }
@@ -4221,7 +5405,7 @@ const InteractionController = {
     const chk = this.applyTarget(t, p.type, p.rot);
     if (!chk.ok) {
       AudioEngine.sfx('error');
-      if (typeof Toast !== 'undefined') Toast.show('Not there — ' + chk.reason + '.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.notThere', { reason: I18N.reason(chk.reason) }), 'bad');
       return;
     }
     const o = GridWorld.add(p.type, t.x, t.y, p.rot);
@@ -4237,9 +5421,11 @@ const InteractionController = {
     this.ghost.surfaceId = t.parent ? t.parent.id : null;
     this.register('spawn', o);
     if (typeof Toast !== 'undefined') {
-      const label = GridWorld.def(o).label;
+      const label = this.itemName(o);
       const on = o.on ? GridWorld.get(o.on) : null;
-      Toast.show(on ? label + ' on the ' + GridWorld.def(on).label.toLowerCase() + '.' : 'Placed ' + label + '.', 'good');
+      Toast.show(on
+        ? I18N.t('toast.itemOn', { item: label, parent: this.itemLower(on) })
+        : I18N.t('toast.placed', { item: label }), 'good');
     }
   },
   cancel() {
@@ -4264,7 +5450,7 @@ const InteractionController = {
     const chk = GridWorld.canPlace(o.type, o.x, o.y, rot, o.id);
     if (!chk.ok) {
       AudioEngine.sfx('error');
-      if (typeof Toast !== 'undefined') Toast.show('It will not fit like that.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.noFit'), 'bad');
       return false;
     }
     /* rotate in place — GridWorld.move() carries the children round with it */
@@ -4282,12 +5468,12 @@ const InteractionController = {
     const states = d.states || ['default'];
     if (states.length < 2) {
       AudioEngine.sfx('error');
-      if (typeof Toast !== 'undefined') Toast.show(d.label + ' has nothing to change.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.noStates', { item: this.itemName(o) }), 'bad');
       return false;
     }
     o.state = (o.state + 1) % states.length;
     AudioEngine.sfx(d.cat === 'plants' ? 'water' : d.lamp || d.cat === 'light' ? 'click' : 'click');
-    if (typeof Toast !== 'undefined') Toast.show(d.label + ': ' + states[o.state], 'good');
+    if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.stateNow', { item: this.itemName(o), state: I18N.st(states[o.state]) }), 'good');
     if (typeof Renderer !== 'undefined' && Renderer.sparkle) Renderer.sparkle(o);
     this.register('state', o);
     return true;
@@ -4301,12 +5487,12 @@ const InteractionController = {
       this.select(hit.id);
       return this.removeSelected();
     }
-    const label = GridWorld.def(o).label;
+    const label = this.itemName(o);
     GridWorld.remove(o);
     this.selectedId = null;
     this.ghost.show = false;
     AudioEngine.sfx('thud');
-    if (typeof Toast !== 'undefined') Toast.show('Removed ' + label + '.', 'bad');
+    if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.removed', { item: label }), 'bad');
     this.register('remove', o);
     return true;
   }
@@ -4917,26 +6103,45 @@ const Renderer = {
     ctx.setLineDash([]);
     ctx.restore();
   },
-  pickAt(sx, sy) {
-    const hit = this.hit;
-    if (!hit || !hit.length) return null;
+  /* ---- pixel-accurate picking ----------------------------------------
+     Every hit entry keeps its sprite bounds; a 1x1 scratch canvas samples the
+     real alpha at the cursor so baked contact shadows (alpha 64-96), glass
+     tints and empty corners never steal a click. Factored out of pickAt() so
+     the prop-priority pass in InteractionController samples pixels the exact
+     same way — one source of truth for "is the cursor on this thing?".      */
+  pickCtx() {
     if (!this._pickCtx) {
       this._pick = document.createElement('canvas');
       this._pick.width = this._pick.height = 1;
       this._pickCtx = this._pick.getContext('2d', { willReadFrequently: true });
     }
-    const z = IsoEngine.cam.zoom;
+    return this._pickCtx;
+  },
+  alphaAt(entry, rx, ry) {
+    /* an entry without pixel data (a synthetic hit in a test, a sprite that
+       failed to paint) is opaque: its bounds are all we know about it       */
+    if (!entry || !entry.cv) return 255;
+    const z = IsoEngine.cam.zoom || 1;
+    const c = this.pickCtx();
+    if (!c) return 255;
+    c.clearRect(0, 0, 1, 1);
+    c.drawImage(entry.cv, -Math.floor(rx / z), -Math.floor(ry / z));
+    return c.getImageData(0, 0, 1, 1).data[3];
+  },
+  /* is the pointer on this entry's painted body? */
+  entryAt(entry, sx, sy) {
+    if (!entry) return false;
+    const z = IsoEngine.cam.zoom || 1;
+    const p = this.toScreen(entry.wx, entry.wy);
+    const rx = sx - p.x, ry = sy - p.y;
+    if (rx < 0 || ry < 0 || rx >= entry.w * z || ry >= entry.h * z) return false;
+    return this.alphaAt(entry, rx, ry) > 150;
+  },
+  pickAt(sx, sy) {
+    const hit = this.hit;
+    if (!hit || !hit.length) return null;
     for (let i = hit.length - 1; i >= 0; i--) {
-      const e = hit[i];
-      const p = this.toScreen(e.wx, e.wy);
-      const rx = sx - p.x, ry = sy - p.y;
-      if (rx < 0 || ry < 0 || rx >= e.w * z || ry >= e.h * z) continue;
-      const c = this._pickCtx;
-      c.clearRect(0, 0, 1, 1);
-      c.drawImage(e.cv, -Math.floor(rx / z), -Math.floor(ry / z));
-      /* only real body pixels count — baked contact shadows (alpha 64-96) and
-         glass tints no longer steal clicks from the roommate behind them       */
-      if (c.getImageData(0, 0, 1, 1).data[3] > 150) return e.o;
+      if (this.entryAt(hit[i], sx, sy)) return hit[i].o;
     }
     return null;
   },
@@ -4998,6 +6203,7 @@ const HUD = {
     this.wire();
     this.syncMode(InteractionController.mode);
     this.syncSelection(null);
+    this.i18nSync();          /* paint the chrome in the saved language */
     this.anchorPanels();
   },
   /* ---- floating panels ride above the bottom bar ----------------------
@@ -5031,6 +6237,108 @@ const HUD = {
     }
     return b;
   },
+  /* ---- the footer must stay ONE row in every language ----------------
+     Spanish and French chips are wider than the English ones ("Compañera",
+     "Décoration", "RÉINIT"), so after a switch the bar is measured against
+     the viewport and, when the strings no longer fit, the chips are scaled
+     down together instead of wrapping into a second row that would cover
+     the room and push the popovers off the anchor they just measured.     */
+  charW(text, size) {
+    const s = String(text === undefined || text === null ? '' : text);
+    let w = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      /* CJK, fullwidth forms and the ellipsis are square; ASCII is monospace */
+      w += (c >= 0x2e80) ? size : size * 0.62;
+    }
+    return w;
+  },
+  btnWidth(text, size) {
+    const pt = size || 11;
+    return Math.round(this.charW(text, pt) + 20 + 4);      /* padding + border */
+  },
+  /* every chip in footer order, with the size it is painted at */
+  chipLabels() {
+    const t = k => I18N.t(k);
+    const out = [];
+    const push = (text, size, kind) => out.push({ text: String(text || ''), size: size || 11, kind: kind || 'btn' });
+    push(this.els.clock ? this.els.clock.textContent : '06:40', 9, 'label');
+    push(t('hud.lang'), 9, 'label');
+    for (const l of I18N_LANGS) push(l.code, 9.5, 'lang');
+    push(t('hud.decorate'), 11); push(t('hud.chaos'), 11);
+    push(t('hud.observe'), 11); push(t('hud.photo'), 11);
+    push(t('hud.rotate'), 11); push(t('hud.state'), 11);
+    push(t('hud.remove'), 11); push(t('hud.drawer'), 11);
+    push(t('hud.spd'), 9, 'label');
+    push('II', 10); push('1x', 10); push('2x', 10); push('4x', 10);
+    push(Multiplayer && Multiplayer.active ? String(Multiplayer.room || '') : t('hud.multiplayer'), 10);
+    push(t('hud.snd'), 10); push(t('hud.dbg'), 10); push(t('hud.reset'), 10);
+    return out;
+  },
+  rowMetrics() {
+    const chips = this.chipLabels();
+    let w = 0, btns = 0;
+    for (const c of chips) { w += this.btnWidth(c.text, c.size); btns++; }
+    w += (btns + 5) * 6;                 /* flex gaps */
+    w += 5 * 10;                         /* five dividers + their margins */
+    w += 20;                             /* panel padding + border */
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+    const avail = Math.max(300, vw - 20);
+    const scale = clamp(avail / Math.max(1, w), 0.5, 1);
+    return {
+      chips, width: Math.round(w), avail: Math.round(avail), scale,
+      fitted: Math.round(w * scale) <= Math.round(avail) + 1, singleRow: true
+    };
+  },
+  fitRow() {
+    const m = this.rowMetrics();
+    const hud = this.els.hud || document.getElementById('hud');
+    if (hud && hud.style) {
+      hud.style.flexWrap = 'nowrap';
+      hud.style.fontSize = m.scale < 0.995 ? (11 * m.scale).toFixed(2) + 'px' : '';
+      hud.style.gap = m.scale < 0.82 ? '5px' : '';
+    }
+    this.row = m;
+    return m;
+  },
+  /* ---- one place that repaints every piece of localized chrome ------- */
+  i18nSync() {
+    const $ = id => document.getElementById(id);
+    const setText = (id, key) => { const el = $(id); if (el) el.textContent = I18N.t(key); };
+    const setTitle = (id, key) => { const el = $(id); if (el) el.title = I18N.t(key); };
+    setText('btnRotate', 'hud.rotate'); setTitle('btnRotate', 'tip.rotate');
+    setText('btnToggle', 'hud.state'); setTitle('btnToggle', 'tip.state');
+    setText('btnDelete', 'hud.remove'); setTitle('btnDelete', 'tip.remove');
+    setText('btnDrawer', 'hud.drawer'); setTitle('btnDrawer', 'tip.drawer');
+    setText('btnSound', 'hud.snd'); setTitle('btnSound', 'tip.sound');
+    setText('btnDebug', 'hud.dbg'); setTitle('btnDebug', 'tip.debug');
+    setText('btnReset', 'hud.reset'); setTitle('btnReset', 'tip.reset');
+    setText('npcChip', 'npc.interact');
+    setText('npcTitle', 'npc.title');
+    setText('visitorWho', 'vis.who');
+    /* markup-driven pieces (mode chips, pill menu, mp panel, title card) */
+    I18N.apply();
+    /* the corner hint and the blocker tip carry <b> tags, so they are painted
+       after apply() (which only ever sets plain textContent)              */
+    const hint = $('hint');
+    if (hint) hint.innerHTML = I18N.t('hint.line1') + '<br>' + I18N.t('hint.line2');
+    const tip = $('mpTip');
+    if (tip) tip.innerHTML = I18N.t('mp.tip');
+    /* the chips and the "SPD" label are painted from the dictionary */
+    for (const el of document.querySelectorAll('[data-mode]')) el.textContent = I18N.t('hud.' + el.dataset.mode);
+    const spd = document.querySelector('#speedGroup .label');
+    if (spd) spd.textContent = I18N.t('hud.spd');
+    /* the drawer is built in JS, so rebuild it in the new language */
+    this.buildDrawer();
+    if (typeof Multiplayer !== 'undefined' && Multiplayer) {
+      if (Multiplayer.updatePill) Multiplayer.updatePill();
+      if (Multiplayer.updatePanel) Multiplayer.updatePanel();
+      if (Multiplayer.updateList) Multiplayer.updateList();
+    }
+    if (typeof InteractionUI !== 'undefined' && InteractionUI && InteractionUI.refresh) InteractionUI.refresh();
+    this.fitRow();
+    return I18N.lang;
+  },
   /* ---- clock chip + FPS, injected into the HUD ----------------------- */
   buildSeats() {
     if (!this.els.hud || this.els.clock) return;
@@ -5056,7 +6364,7 @@ const HUD = {
       const b = document.createElement('button');
       b.className = 'px-btn tiny' + (cat.id === this.activeCat ? ' active' : '');
       b.dataset.cat = cat.id;
-      b.textContent = cat.label;
+      b.textContent = I18N.cat(cat.id);          /* Seating · Asientos · Assises · 座椅 */
       tabs.appendChild(b);
     }
     grid.innerHTML = '';
@@ -5067,7 +6375,8 @@ const HUD = {
       const card = document.createElement('div');
       card.className = 'item-card';
       card.dataset.type = type;
-      card.title = d.label;
+      const name = I18N.furn(type);              /* the localized display name */
+      card.title = name;
       const cv = document.createElement('canvas');
       cv.width = cv.height = 44;
       const c2 = cv.getContext('2d');
@@ -5079,7 +6388,7 @@ const HUD = {
         c2.drawImage(spr.canvas, (44 - w) / 2, (44 - h) / 2 + 2, w, h);
       }
       const label = document.createElement('span');
-      label.textContent = d.label;
+      label.textContent = name;
       card.appendChild(cv);
       card.appendChild(label);
       grid.appendChild(card);
@@ -5097,6 +6406,23 @@ const HUD = {
   /* ---- wiring --------------------------------------------------------- */
   wire() {
     const $ = id => document.getElementById(id);
+    /* language pills: a plain click switches the whole room, no reload.
+       The handler is delegated so both the footer and the title card work. */
+    const langRow = (root) => {
+      if (!root || !root.addEventListener) return;
+      root.addEventListener('click', e => {
+        const t = e && e.target;
+        const b = (t && t.closest) ? t.closest('[data-lang]') : null;
+        if (!b || !b.dataset) return;
+        if (e.stopPropagation) e.stopPropagation();
+        AudioEngine.unlock();
+        AudioEngine.sfx('click');
+        I18N.set(b.dataset.lang);
+      });
+    };
+    langRow($('langGroup'));
+    langRow($('startLangs'));
+    langRow($('hud'));
     const mg = $('modeGroup');
     if (mg) mg.addEventListener('click', e => {
       const b = e.target.closest('[data-mode]');
@@ -5125,7 +6451,7 @@ const HUD = {
       AudioEngine.setEnabled(!AudioEngine.enabled);
       const el = $('btnSound');
       if (el) el.classList.toggle('active', AudioEngine.enabled);
-      Toast.show(AudioEngine.enabled ? 'Sound on' : 'Sound off');
+      Toast.show(AudioEngine.enabled ? I18N.t('toast.soundOn') : I18N.t('toast.soundOff'));
     });
     verb('btnDebug', () => DebugOverlay.toggle());
     verb('btnReset', () => { SaveSystem.resetAll(true); });
@@ -5216,7 +6542,7 @@ const PhotoMode = {
     IC.selectedId = sel;
     IC.ghost.show = ghost;
     this.busy = false;
-    if (!url) { Toast.show('The camera jammed — no photo.', 'bad'); return null; }
+    if (!url) { Toast.show(I18N.t('toast.photoBad'), 'bad'); return null; }
     this.lastUrl = url;
     const d = new Date();
     const p2 = n => String(n).padStart(2, '0');
@@ -5227,7 +6553,7 @@ const PhotoMode = {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    Toast.show('Photo saved · tiny-room-' + stamp + '.png', 'good', 3600);
+    Toast.show(I18N.t('toast.photoSaved', { file: 'tiny-room-' + stamp + '.png' }), 'good', 3600);
     return url;
   }
 };
@@ -5537,7 +6863,7 @@ const SaveSystem = {
     HUD.toggleDrawer(false);
     HUD.syncSelection(null);
     if (typeof InteractionUI !== 'undefined' && InteractionUI.close) InteractionUI.close();
-    Toast.show('Apartment reset — a fresh morning.', 'good', 3000);
+    Toast.show(I18N.t('toast.reset'), 'good', 3000);
     this.save();
     return true;
   }
@@ -5584,20 +6910,20 @@ const DebugOverlay = {
     const s = MemorySystem.summary();
     const c = MemorySystem.lastCensusData || MemorySystem.census(GridWorld);
     const npc = NPCAgent;
-    const jobTxt = npc.job ? npc.job.kind : (npc.path.length ? 'walking' : 'idle');
+    const jobTxt = npc.job ? I18N.activity(npc.job.kind) : (npc.path.length ? I18N.t('act.walking') : I18N.t('act.idle'));
     const score = MemorySystem.lastScore === undefined ? 0 : MemorySystem.lastScore;
     let h = '';
-    h += this.row('clock', SimulationClock.hhmm() + ' · d' + SimulationClock.day + ' · ' + SimulationClock.speed + 'x');
-    h += this.row('fps', this.fps ? this.fps.toFixed(0) : '—');
-    h += this.row('mood', MemorySystem.stageNames[s.stage] + ' · e' + score.toFixed(2));
-    h += this.row('doing', jobTxt + ' · ' + npc.dir + ' ' + npc.tileX + ',' + npc.tileY);
-    h += this.row('known', s.known + ' objects · ' + s.ghosts + ' ghosts');
-    h += this.row('room', 'clutter ' + c.floorProps + ' · dry ' + c.dry + ' · lamps ' + c.lampsOn);
-    h += this.row('energy', Math.round(n.energy * 100) + '%') + this.bar(n.energy);
-    h += this.row('caffeine', Math.round(n.caffeine * 100) + '%') + this.bar(n.caffeine);
-    h += this.row('cozy', Math.round(n.coziness * 100) + '%') + this.bar(n.coziness);
-    h += this.row('suspicion', Math.round(n.suspicion * 100) + '%') + this.bar(n.suspicion);
-    h += this.row('tolerance', Math.round(n.tolerance * 100) + '%') + this.bar(n.tolerance);
+    h += this.row(I18N.t('dbg.row.clock'), SimulationClock.hhmm() + ' · d' + SimulationClock.day + ' · ' + SimulationClock.speed + 'x');
+    h += this.row(I18N.t('dbg.row.fps'), this.fps ? this.fps.toFixed(0) : '—');
+    h += this.row(I18N.t('dbg.row.mood'), MemorySystem.stageName(s.stage) + ' · e' + score.toFixed(2));
+    h += this.row(I18N.t('dbg.row.doing'), jobTxt + ' · ' + npc.dir + ' ' + npc.tileX + ',' + npc.tileY);
+    h += this.row(I18N.t('dbg.row.known'), I18N.t('dbg.known', { n: s.known, ghosts: s.ghosts }));
+    h += this.row(I18N.t('dbg.row.room'), I18N.t('dbg.room', { props: c.floorProps, dry: c.dry, lamps: c.lampsOn }));
+    h += this.row(I18N.t('dbg.row.energy'), Math.round(n.energy * 100) + '%') + this.bar(n.energy);
+    h += this.row(I18N.t('dbg.row.caffeine'), Math.round(n.caffeine * 100) + '%') + this.bar(n.caffeine);
+    h += this.row(I18N.t('dbg.row.cozy'), Math.round(n.coziness * 100) + '%') + this.bar(n.coziness);
+    h += this.row(I18N.t('dbg.row.suspicion'), Math.round(n.suspicion * 100) + '%') + this.bar(n.suspicion);
+    h += this.row(I18N.t('dbg.row.tolerance'), Math.round(n.tolerance * 100) + '%') + this.bar(n.tolerance);
     if (stats) stats.innerHTML = h;
     if (logEl) {
       const rows = MemorySystem.recent(9).map(e => {
@@ -5608,7 +6934,7 @@ const DebugOverlay = {
         const many = e.count > 1 ? ' <b>×' + e.count + '</b>' : '';
         return '<div class="' + cls + '"><b>' + hh + '</b> ' + e.text + where + many + '</div>';
       });
-      logEl.innerHTML = rows.length ? rows.join('') : '<div style="opacity:.6">nothing has happened yet.</div>';
+      logEl.innerHTML = rows.length ? rows.join('') : '<div style="opacity:.6">' + I18N.t('mem.nothing') + '</div>';
     }
   }
 };
@@ -5630,6 +6956,9 @@ const App = {
     if (!canvas) return;
     Renderer.init(canvas);
     this.fit();
+    /* the language comes first: the footer, the drawer and every label below
+       are painted by HUD.init() in whatever language the player left it in   */
+    if (typeof I18N !== 'undefined' && I18N.init) I18N.init();
     HUD.init();
     if (typeof InteractionUI !== 'undefined' && InteractionUI.init) InteractionUI.init();
     const restored = SaveSystem.load();
@@ -5691,7 +7020,7 @@ const App = {
         NPCAgent.emoteNow('note', 3);
       }
     }, 900);
-    Toast.show('Move her things around — she notices.', 'good', 4200);
+    Toast.show(I18N.t('toast.welcome'), 'good', 4200);
   },
   bindStart() {
     const start = document.getElementById('start');
@@ -5954,19 +7283,19 @@ const Phase2LifeSystem = {
       const r=MemorySystem.relationship,angry=r.irritation>0.72;
       if(job.kind==='study'){
         const laptop=world.findAll('laptop').find(o=>o.on===job.target);if(laptop)laptop.state=1;
-        this.jobTimer=10+rand(7);job.pose='study';this.say(angry?'I need to focus. Please.':'A little study session. Then a break.',4.5);AudioEngine.sfx('page');
+        this.jobTimer=10+rand(7);job.pose='study';this.say(angry?I18N.t('barks.studyAngry'):I18N.t('barks.study'),4.5);AudioEngine.sfx('page');
       }else if(job.kind==='cook'){
         const pot=world.findAll('pot').find(o=>o.on===job.target);if(pot)pot.state=1;
-        target.state=1;this.jobTimer=8+rand(4);job.pose='cook';this.say('Something warm for lunch. Careful, hot!',4.5);AudioEngine.sfx('water');
+        target.state=1;this.jobTimer=8+rand(4);job.pose='cook';this.say(I18N.t('barks.cook'),4.5);AudioEngine.sfx('water');
       }else if(job.kind==='eat'){
         const plate=world.findAll('plate').find(o=>o.on===job.target);if(plate)plate.state=1;
-        this.jobTimer=7+rand(4);job.pose='eat';this.say('Finally, food. I was getting hungry.',4.5);AudioEngine.sfx('sip');
+        this.jobTimer=7+rand(4);job.pose='eat';this.say(I18N.t('barks.eat'),4.5);AudioEngine.sfx('sip');
       }else if(job.kind==='phone'){
         const phone=world.findAll('phone')[0];if(phone)phone.state=1;
-        this.jobTimer=7+rand(7);job.pose='phone';this.say(pickOne(['Hey! Just calling to say hi.','You will not believe what happened today.','I have five minutes. Tell me everything.']),5);AudioEngine.tone(660,0.12,'sine',0.08);
+        this.jobTimer=7+rand(7);job.pose='phone';this.say(pickOne(I18N.pool('barks.phone')),5);AudioEngine.tone(660,0.12,'sine',0.08);
       }else if(job.kind==='vinyl'){
         const player=world.findAll('recordPlayer')[0];if(player)player.state=1;
-        this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);this.say('Okay. This is the good part.',4.5);AudioEngine.sfx('chime');
+        this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);this.say(I18N.t('barks.vinyl'),4.5);AudioEngine.sfx('chime');
       }
     };
     const end=NPCAgent.endJob.bind(NPCAgent);
@@ -5974,11 +7303,11 @@ const Phase2LifeSystem = {
       const job=this.job;
       if(job && ['study','cook','eat','phone','vinyl'].includes(job.kind)){
         const n=MemorySystem.needs;
-        if(job.kind==='study'){n.energy=clamp(n.energy-0.035,0,1);MemorySystem.remember('study','Spent a focused stretch studying at the laptop.');}
-        if(job.kind==='cook'){n.hunger=clamp((n.hunger||0)+0.04,0,1);const st=world.get(job.target);if(st)st.state=0;MemorySystem.remember('cook','Made something warm on the little stove.');}
-        if(job.kind==='eat'){n.hunger=clamp((n.hunger||0)-0.58,0,1);MemorySystem.remember('eat','Sat down and ate a proper meal.');}
-        if(job.kind==='phone'){n.social=clamp((n.social||0)+0.38,0,1);MemorySystem.remember('call','Had a long phone call with a friend.');const ph=world.findAll('phone')[0];if(ph)ph.state=0;}
-        if(job.kind==='vinyl'){n.coziness=clamp(n.coziness+0.12,0,1);MemorySystem.remember('music','Put on a record and danced around the room.');}
+        if(job.kind==='study'){n.energy=clamp(n.energy-0.035,0,1);MemorySystem.remember('study',I18N.t('mem.studied'));}
+        if(job.kind==='cook'){n.hunger=clamp((n.hunger||0)+0.04,0,1);const st=world.get(job.target);if(st)st.state=0;MemorySystem.remember('cook',I18N.t('mem.cooked'));}
+        if(job.kind==='eat'){n.hunger=clamp((n.hunger||0)-0.58,0,1);MemorySystem.remember('eat',I18N.t('mem.ate'));}
+        if(job.kind==='phone'){n.social=clamp((n.social||0)+0.38,0,1);MemorySystem.remember('call',I18N.t('mem.called'));const ph=world.findAll('phone')[0];if(ph)ph.state=0;}
+        if(job.kind==='vinyl'){n.coziness=clamp(n.coziness+0.12,0,1);MemorySystem.remember('music',I18N.t('mem.music'));}
         this.jobCooldown[job.kind]=SimulationClock.elapsed+(job.kind==='study'?24:job.kind==='phone'?55:70);
         this.job=null;this.pose='idle';this.thinkT=0.5;return;
       }
@@ -5996,7 +7325,7 @@ const Phase2LifeSystem = {
         if(j.kind==='cook')missing=!world.findAll('pot').some(o=>o.on===j.target);
         if(j.kind==='eat')missing=!world.findAll('plate').some(o=>o.on===j.target);
         if(j.kind==='phone')missing=!world.findAll('phone').length;
-        if(missing){const rel=MemorySystem.relationship;rel.irritation=clamp(rel.irritation+.13,0,1);this.path.length=0;this.job=null;this.pose='scratch';this.jobTimer=0;this.say(pickOne(['Wait... where did that go?','I was in the middle of using that.','Can I have one uninterrupted minute?']),4.5);this.emoteNow(rel.irritation>.7?'anger':'?',2.5);MemorySystem.remember('interrupted','A personal item disappeared during an activity.');this.thinkT=2.2;}
+        if(missing){const rel=MemorySystem.relationship;rel.irritation=clamp(rel.irritation+.13,0,1);this.path.length=0;this.job=null;this.pose='scratch';this.jobTimer=0;this.say(pickOne(I18N.pool('mem.pokeLine',['Wait... where did that go?','I was in the middle of using that.','Can I have one uninterrupted minute?'])),4.5);this.emoteNow(rel.irritation>.7?'anger':'?',2.5);MemorySystem.remember('interrupted',I18N.t('mem.interrupted'));this.thinkT=2.2;}
       }
       if(this.job && this.job.phase==='act' && this.job.kind==='study' && Math.random()<dt*0.08)AudioEngine.sfx('page');
       update(dt,world);
@@ -6019,11 +7348,11 @@ const Phase2LifeSystem = {
     NPCAgent.react=function(kind,obj,seen){
       react(kind,obj,seen);
       const rel=MemorySystem.relationship;
-      if(seen && rel.irritation>.48){this.walkSpeed=2.1+rel.irritation*.7;this.emoteNow(rel.irritation>.78?'anger':'!?',2.4);if(rel.irritation>.78)this.say(pickOne(['Could you please stop rearranging my entire life?','I was using that. I was literally using that.','We need to establish some boundaries.']),4.8);}
-      else if(seen && rel.irritation<.2 && obj && ['plantMonstera','plantPothos','plantFern','plantSmall','tableLamp'].includes(obj.type)){rel.friendship=clamp(rel.friendship+.02,0,1);this.emoteNow('heart',2.5);this.say('Oh, that makes the room feel lovely.',4);}
+      if(seen && rel.irritation>.48){this.walkSpeed=2.1+rel.irritation*.7;this.emoteNow(rel.irritation>.78?'anger':'!?',2.4);if(rel.irritation>.78)this.say(pickOne(I18N.pool('mem.boundary',['Could you please stop rearranging my entire life?','I was using that. I was literally using that.','We need to establish some boundaries.'])),4.8);}
+      else if(seen && rel.irritation<.2 && obj && ['plantMonstera','plantPothos','plantFern','plantSmall','tableLamp'].includes(obj.type)){rel.friendship=clamp(rel.friendship+.02,0,1);this.emoteNow('heart',2.5);this.say(I18N.t('mem.lovely'),4);}
     };
     const observe=MemorySystem.observe.bind(MemorySystem);
-    MemorySystem.observe=function(npc,world,force){const before=this.events.length;observe(npc,world,force);if(this.events.length>before){const ev=this.events[this.events.length-1];if(ev.kind==='notice'){const rel=this.relationship;rel.irritation=clamp(rel.irritation+.045,0,1);if(typeof NPCAgent!=='undefined'){NPCAgent.emoteNow(rel.irritation>.68?'!?':'?',2.2);if(rel.irritation>.48)NPCAgent.say('Hang on... that definitely was not there before.',4);}}}};
+    MemorySystem.observe=function(npc,world,force){const before=this.events.length;observe(npc,world,force);if(this.events.length>before){const ev=this.events[this.events.length-1];if(ev.kind==='notice'){const rel=this.relationship;rel.irritation=clamp(rel.irritation+.045,0,1);if(typeof NPCAgent!=='undefined'){NPCAgent.emoteNow(rel.irritation>.68?'!?':'?',2.2);if(rel.irritation>.48)NPCAgent.say(I18N.t('mem.hangOn'),4);}}}};
     const emotion=MemorySystem.emotion.bind(MemorySystem);
     MemorySystem.emotion=function(npc){const rel=this.relationship;if(rel&&rel.irritation>.82)return 'angry';if(rel&&rel.irritation>.52)return 'suspicious';return emotion(npc);};
     const tick=MemorySystem.tick.bind(MemorySystem);
@@ -6114,9 +7443,14 @@ const NpcReaction = {
     for (const ev of list) {
       if (!ev || !ev.text) continue;
       if (typeof ev.at === 'number' && t - ev.at > this.MEM_WINDOW) continue;
-      const pool = this.echo[ev.kind] || this.echo.default;
+      /* the framing sentence is localized, the episode itself is already in
+         the active language because MemorySystem wrote it through I18N.t()  */
+      const pool = I18N.pool('npc.echo.' + (this.echo[ev.kind] ? ev.kind : 'default'),
+        this.echo[ev.kind] || this.echo.default);
       const tpl = pool[(ev.count || 1) % pool.length] || pool[0];
-      return { text: tpl.replace('%s', this.echoText(ev)), kind: ev.kind, at: ev.at, source: ev.text };
+      const body = this.echoText(ev);
+      const text = String(tpl).replace(/\{line\}/g, body).replace(/%s/g, body);
+      return { text, kind: ev.kind, at: ev.at, source: ev.text };
     }
     return null;
   },
@@ -6149,7 +7483,7 @@ const NpcReaction = {
     const slot = this.timeHint();
     if (!force && this.lastTimeSlot === slot) return null;
     this.lastTimeSlot = slot;
-    const pool = this.time[slot] || this.time.day;
+    const pool = I18N.pool('npc.time.' + slot, this.time[slot] || this.time.day);
     const h = (typeof SimulationClock !== 'undefined' && SimulationClock.hour) ? SimulationClock.hour() : 12;
     return pool[Math.floor(Math.max(0, h)) % pool.length];
   },
@@ -6175,8 +7509,8 @@ const NpcReaction = {
     else { kind = 'neutral'; emote = pickOne(['?', 'sparkle', 'dots']); }
     if (repeat >= 1 && kind === 'warm') { emote = 'blush'; pitch = 1.06; }
     const pool = kind === 'busy'
-      ? (this.busy[act] || this.busy.idle)
-      : (this.lines[kind] || this.lines.neutral);
+      ? I18N.pool('npc.busy.' + act, this.busy[act] || this.busy.idle)
+      : I18N.pool('npc.lines.' + kind, this.lines[kind] || this.lines.neutral);
     let line = pickOne(pool) || '...';
     /* a fresh memory beats the generic pool, but only while she is calm
        enough to talk — an escalating poke already has its own ladder */
@@ -6339,7 +7673,7 @@ const InteractionUI = {
     if (!top) return null;
     /* `local` is this machine's own player, whether or not a room is open */
     const self = (top.id === 'local') || (!!Multiplayer.selfId && top.id === Multiplayer.selfId);
-    return { id: top.id, name: self ? 'you' : (top.name || 'a guest'), self, annoyance: top.annoyance };
+    return { id: top.id, name: self ? I18N.t('npc.you') : (top.name || I18N.t('npc.guest')), self, annoyance: top.annoyance };
   },
   guestName() {
     const g = this.grudgeTarget();
@@ -6384,7 +7718,7 @@ const InteractionUI = {
     };
     this.reactionCount++;
     if (this.repeat === 0 && typeof MemorySystem.remember === 'function') {
-      MemorySystem.remember('poke', 'Poked and answered.', null, { key: 'poke:light' });
+      MemorySystem.remember('poke', I18N.t('mem.poked'), null, { key: 'poke:light' });
     }
     if (typeof MusicDirector !== 'undefined') MusicDirector.poke(0.06 * this.pokeCombo);
     if (typeof Multiplayer !== 'undefined' && Multiplayer.bumpScore) {
@@ -6421,7 +7755,7 @@ const InteractionUI = {
     this.pokeLockUntil = elapsed + this.POKE_LOCK;
     this.hisses++;
     if (typeof MemorySystem.remember === 'function') {
-      MemorySystem.remember('poke', 'Poked until she hissed.', null, { key: 'poke:hiss' });
+      MemorySystem.remember('poke', I18N.t('mem.hissed'), null, { key: 'poke:hiss' });
     }
     if (typeof MusicDirector !== 'undefined') MusicDirector.poke(0.8);
     if (typeof Multiplayer !== 'undefined' && Multiplayer.bumpScore) {
@@ -6502,7 +7836,7 @@ const InteractionUI = {
     this.openState = true;
     this.panel.classList.add('open');
     if (AudioEngine.playPop) AudioEngine.playPop();
-    if (!this.reaction) this.promptText = pickOne(['Hey. What is up?', 'Yes? I am here.', 'Hi. You wanted me?', 'Hm?']);
+    if (!this.reaction) this.promptText = pickOne(I18N.pool('npc.prompt', ['Hey. What is up?', 'Yes? I am here.', 'Hi. You wanted me?', 'Hm?']));
     this.refresh();
     this.frame();
     return true;
@@ -6524,8 +7858,8 @@ const InteractionUI = {
     if ((action === 'talk' || action === 'invite') && this.pokeLocked()) {
       if (AudioEngine.playGrumble) AudioEngine.playGrumble(0.9);
       else AudioEngine.sfx('error');
-      const line = pickOne(['Not yet. I am still annoyed.', 'Give me a minute. Or an apology.',
-        '...later. Really later.', 'No. Not after that.']);
+      const line = pickOne(I18N.pool('npc.refused', ['Not yet. I am still annoyed.', 'Give me a minute. Or an apology.',
+        '...later. Really later.', 'No. Not after that.']));
       this.faceNPC();
       NPCAgent.hop(6, 0.3, 3);
       NPCAgent.say(line, 3.2);
@@ -6536,7 +7870,7 @@ const InteractionUI = {
         action, refused: true, lock: wait
       };
       this.reactionCount++;
-      if (typeof Toast !== 'undefined') Toast.show('She needs ' + wait + 's — or an apology.', 'bad');
+      if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.needsTime', { time: wait }), 'bad');
       this.refresh();
       this.frame();
       return { action, line, refused: true, lock: wait };
@@ -6547,14 +7881,14 @@ const InteractionUI = {
     rel.irritation = clamp((rel.irritation === undefined ? 0 : rel.irritation) + def.irrit, 0, 1);
     rel.trust = clamp((rel.trust === undefined ? 0.5 : rel.trust) + def.trust, 0, 1);
     const gift = action === 'gift' ? this.placeGift(rel) : null;
-    const line = pickOne(def.lines);
+    const line = pickOne(I18N.pool('npc.act.' + action, def.lines));
     this.faceNPC();
     NPCAgent.hop(5, 0.42, 3);
     NPCAgent.say(line, 4.2);
     NPCAgent.emoteNow(def.emote, 2.6);
     /* apology and gifts are the two keys to the hiss lock */
     if (action === 'apologize' || action === 'gift') this.calmDown(action);
-    MemorySystem.remember(action, 'Player chose "' + action + '".');
+    MemorySystem.remember(action, I18N.t('mem.chose', { action: I18N.line('npc.' + action, action) }));
     this.reaction = { kind: action, emote: def.emote, line, at: SimulationClock.elapsed, repeat: 0, action };
     this.reactionCount++;
     if (typeof Multiplayer !== 'undefined' && Multiplayer.broadcastNPC) Multiplayer.broadcastNPC(this.reaction);
@@ -6602,10 +7936,10 @@ const InteractionUI = {
     if (status) {
       const act = NpcReaction.activity();
       const mood = MemorySystem.emotion(NPCAgent);
-      const moodWord = this.reaction && this.reaction.kind === 'busy' ? 'busy' : mood;
+      const moodWord = this.reaction && this.reaction.kind === 'busy' ? I18N.t('mood.busy') : I18N.mood(mood);
       const lock = Math.ceil(this.pokeLockLeft());
-      const text = (act === 'idle' ? 'at home' : act) + ' · ' + moodWord +
-        (lock > 0 ? ' · not talking (' + lock + 's)' : '');
+      const text = (act === 'idle' ? I18N.t('npc.atHome') : I18N.activity(act)) + ' · ' + moodWord +
+        (lock > 0 ? ' · ' + I18N.t('npc.locked', { time: lock }) : '');
       if (status.textContent !== text) status.textContent = text;
     }
     const prompt = document.getElementById('npcPrompt');
@@ -6884,7 +8218,7 @@ const Multiplayer = {
         if (t.id === 'mpCopy') this.copyInvite();
         else if (t.id === 'mpNew') this.hostNew();
         else if (t.id === 'mpJoin') this.joinFromInput();
-        else if (t.id === 'mpLeave') { this.leave(); Toast.show('Left the room.', 'bad'); }
+        else if (t.id === 'mpLeave') { this.leave(); Toast.show(I18N.t('toast.leftRoom'), 'bad'); }
         else if (t.id === 'mpLookPrev' || t.id === 'mpLookNext') this.cycleLook(t.id === 'mpLookPrev' ? -1 : 1);
         else this.updatePanel();
       });
@@ -6932,7 +8266,7 @@ const Multiplayer = {
     this.updateList();
     const code = this.codeFromURL();
     if (code) {
-      Toast.show('Joining room ' + code + '…');
+      Toast.show(I18N.t('toast.joining', { room: code }));
       this.start('join', code);
     }
     return this;
@@ -6993,7 +8327,7 @@ const Multiplayer = {
     this.updatePill();
     return this.loadPeerJS().then(ok => {
       if (!ok) {
-        Toast.show('No peer network — this room stays local.', 'bad', 4200);
+        Toast.show(I18N.t('toast.noPeer'), 'bad', 4200);
         this._startWith(createLoopbackNet(), mode, rcode);
         return false;
       }
@@ -7034,7 +8368,7 @@ const Multiplayer = {
       }
       /* every code the broker rolled was taken: do not fake a live room */
       if (ok === false) {
-        Toast.show('This device is out of room codes.', 'bad', 3600);
+        Toast.show(I18N.t('toast.noCodes'), 'bad', 3600);
         this.leave(true);
         return false;
       }
@@ -7044,7 +8378,7 @@ const Multiplayer = {
       this.leave(true);
       /* a retry is explained by whoever asked for it — the host is the only
          thing that can be missing once a room was live */
-      if (!retry) Toast.show('No room ' + this.room + ' open here.', 'bad', 3600);
+      if (!retry) Toast.show(I18N.t('toast.noRoomOpen', { room: this.room }), 'bad', 3600);
       return false;
     }
     this.updatePill(); this.updatePanel(); this.updateList();
@@ -7061,8 +8395,8 @@ const Multiplayer = {
       AudioEngine.unlock();
       AudioEngine.sfx('chime');
       Toast.show(this.mode === 'host'
-        ? 'Room ' + this.room + ' is live — share the code.'
-        : 'Joined room ' + this.room + '.', 'good', 3600);
+        ? I18N.t('toast.roomLive', { room: this.room })
+        : I18N.t('toast.joined', { room: this.room }), 'good', 3600);
     }
   },
   onPeer(sid) {
@@ -7092,7 +8426,7 @@ const Multiplayer = {
        arrived as a 'bye' message — so a bare socket close is a drop worth
        one automatic retry before the room is declared over */
     if (this.reconnect('host link lost')) return;
-    Toast.show('The host left the room.', 'bad', 3600);
+    Toast.show(I18N.t('toast.hostLeft'), 'bad', 3600);
     this.leave(true);
     this.closeVisitorBar();
     this.updatePill(); this.updatePanel(); this.updateList();
@@ -7104,7 +8438,7 @@ const Multiplayer = {
     if (this.mode === 'host' && type === 'unavailable-id') {
       this.leave(true);
       this._startWith(createPeerNet(), 'host', this.generateCode());
-      Toast.show('That code was taken — new code rolled.', 'bad', 3600);
+      Toast.show(I18N.t('toast.codeTaken'), 'bad', 3600);
       return;
     }
     /* over the real network a guest can ask for a room nobody hosts yet */
@@ -7113,15 +8447,15 @@ const Multiplayer = {
       const retrying = this.reconnects > 0;
       this.leave(true);
       Toast.show(retrying
-        ? 'Lost room ' + room + ' — the host may have left.'
-        : 'No room ' + room + ' on the network yet.', 'bad', 3600);
+        ? I18N.t('toast.lostRoom', { room })
+        : I18N.t('toast.noRoomNet', { room }), 'bad', 3600);
       this.updatePill(); this.updatePanel(); this.updateList();
       return;
     }
     /* signalling / socket wobble: try to walk back in before giving up */
     const transient = { network: 1, 'server-error': 1, 'socket-error': 1, 'socket-closed': 1, webrtc: 1, disconnected: 1 };
     if (this.active && transient[type] && this.reconnect(type)) return;
-    Toast.show('Multiplayer: ' + type, 'bad', 3200);
+    Toast.show(I18N.t('toast.mpError', { code: type }), 'bad', 3200);
   },
   send(msg) {
     if (!this.active || !this.net || !msg) return false;
@@ -7248,7 +8582,7 @@ const Multiplayer = {
     this._connectT = 0;
     this.reconnects = 0;
     this.leave(true);
-    Toast.show(MP_BLOCKED_HINT, 'bad', 5200);
+    Toast.show(I18N.t('toast.blocked', {}, MP_BLOCKED_HINT), 'bad', 5200);
     this.updatePill(); this.updatePanel(); this.updateList();
     return true;
   },
@@ -7265,7 +8599,7 @@ const Multiplayer = {
     const ok = this._startWith(net, mode, code, { reconnect: true });
     if (!ok) {
       this.reconnects = 0;
-      if (mode === 'join') Toast.show('Lost room ' + code + ' — the host may have left.', 'bad', 4200);
+      if (mode === 'join') Toast.show(I18N.t('toast.lostRoom', { room: code }), 'bad', 4200);
       return true;                   /* handled: no second goodbye toast */
     }
     this.updatePill();
@@ -7297,7 +8631,7 @@ const Multiplayer = {
            learns about is the host: if that identity says goodbye the room is
            over, while another visitor leaving just removes them */
         if (this.mode === 'join' && this.hostId && msg.from === this.hostId) {
-          Toast.show('The host left the room.', 'bad', 3600);
+          Toast.show(I18N.t('toast.hostLeft'), 'bad', 3600);
           this.leave(true);
           this.closeVisitorBar();
         } else this.removeVisitor(msg.from);
@@ -7349,8 +8683,8 @@ const Multiplayer = {
       this.sendTo(sid, { t: 'hello', name: this.name, look: this.lookIndex, fx: me ? me.fx : 5.5, fy: me ? me.fy : 8.5, dir: me ? me.dir : 'S' });
       if (fresh) {
         AudioEngine.sfx('chime');
-        Toast.show(v.name + ' joined the room.', 'good', 3000);
-        NPCAgent.say(pickOne(['Oh — we have company.', 'Someone else walked in!', 'Hi! Come in, come in.']), 4.2);
+        Toast.show(I18N.t('toast.joinedName', { name: v.name }), 'good', 3000);
+        NPCAgent.say(pickOne(I18N.pool('mp.company')), 4.2);
         NPCAgent.emoteNow('wave', 2.6);
       }
     }
@@ -7583,7 +8917,7 @@ const Multiplayer = {
     if (v) { v.emote = 'hi5'; v.emoteT = SimulationClock.elapsed + 2.6; }
     const me = this.player;
     if (me) { me.emote = 'hi5'; me.emoteT = SimulationClock.elapsed + 2.6; }
-    NPCAgent.say('Look at that — friends already.', 4);
+    NPCAgent.say(I18N.t('npc.friends'), 4);
     NPCAgent.emoteNow('hi5', 2.6);
     if (AudioEngine.playWave) AudioEngine.playWave(); else AudioEngine.sfx('chime');
   },
@@ -7906,10 +9240,10 @@ const Multiplayer = {
   },
   /* ---- social verbs -------------------------------------------------- */
   say(text) {
-    const msg = String(text || pickOne(MP_CHAT)).slice(0, 60);
+    const msg = String(text || pickOne(I18N.pool('mp.chat', MP_CHAT))).slice(0, 60);
     const p = this.player;
     if (p) { p.bubble = msg; p.bubbleUntil = SimulationClock.elapsed + 4.5; }
-    if (!this.active) { NPCAgent.say('Talking to yourself? Same.', 3.2); return msg; }
+    if (!this.active) { NPCAgent.say(I18N.t('mp.saidAlone'), 3.2); return msg; }
     this.send({ t: 'chat', text: msg });
     return msg;
   },
@@ -7924,7 +9258,7 @@ const Multiplayer = {
     const p = this.player, v = this.selected;
     if (p) { p.emote = 'hi5'; p.emoteT = SimulationClock.elapsed + 2.6; }
     if (v) { this.faceVisitor(v); v.emote = 'hi5'; v.emoteT = SimulationClock.elapsed + 2.6; }
-    NPCAgent.say(v ? 'A high five across the room — noted.' : 'High five! …to nobody.', 3.6);
+    NPCAgent.say(v ? I18N.t('mp.hi5Room') : I18N.t('mp.hi5Nobody'), 3.6);
     NPCAgent.emoteNow('hi5', 2.4);
     if (AudioEngine.playWave) AudioEngine.playWave(); else AudioEngine.sfx('chime');
     if (this.active) this.send({ t: 'hi5' });
@@ -7936,7 +9270,7 @@ const Multiplayer = {
     this.emote('wave');
     if (AudioEngine.playWave) AudioEngine.playWave();
     if (typeof InteractionUI !== 'undefined') InteractionUI.chirp(v);
-    NPCAgent.say('Waving at ' + v.name + '? Very polite.', 3.2);
+    NPCAgent.say(I18N.t('mp.waveAt', { name: v.name }), 3.2);
     return true;
   },
   visitorAction(action) {
@@ -7972,8 +9306,17 @@ const Multiplayer = {
       if (badge.textContent !== txt) badge.textContent = txt;
     }
     if (label) {
-      const txt = this.active ? (this.room + ' · ' + (n + 1)) : 'MULTIPLAYER';
+      const txt = this.active ? (this.room + ' · ' + (n + 1)) : I18N.t('hud.multiplayer');
       if (label.textContent !== txt) label.textContent = txt;
+    }
+    if (pill) {
+      /* HOSTING / JOINING / LIVE / OFFLINE in the active language */
+      const status = !this.active && !connecting ? 'mp.statusOffline'
+        : connecting ? 'mp.statusJoining'
+          : loop ? 'mp.statusLocal'
+            : this.mode === 'host' ? 'mp.statusHosting' : 'mp.statusLive';
+      const txt = I18N.t(status);
+      if (pill.title !== txt) pill.title = txt;
     }
   },
   updatePanel() {
@@ -7986,10 +9329,10 @@ const Multiplayer = {
     if (note) {
       const loop = !!(this.net && this.net.kind === 'loopback');
       const txt = !this.active
-        ? 'Peer-to-peer, no server. Share the link — visitors walk into the same apartment.'
+        ? I18N.t('mp.note.idle')
         : loop
-          ? 'This page is not on a web server, so the room runs <b>locally</b>. Serve it over http(s) to let real visitors in.'
-          : 'Room <b>' + this.room + '</b> is live. ' + (this.mode === 'host' ? 'You are the host — keep this tab open.' : 'You joined as a guest.');
+          ? I18N.t('mp.note.local')
+          : I18N.t(this.mode === 'host' ? 'mp.note.host' : 'mp.note.guest', { room: this.room });
       if (note.innerHTML !== txt) note.innerHTML = txt;
     }
     /* name + outfit: the value only fights the caret while you are typing */
@@ -8000,7 +9343,7 @@ const Multiplayer = {
     }
     const tag = document.getElementById('mpLookTag');
     if (tag) {
-      const txt = 'LOOK ' + ((this.lookIndex | 0) + 1);
+      const txt = I18N.t('mp.look', { n: (this.lookIndex | 0) + 1 });
       if (tag.textContent !== txt) tag.textContent = txt;
     }
     this.drawPreview();
@@ -8014,18 +9357,19 @@ const Multiplayer = {
     if (!list) return;
     const rows = [];
     if (this.active) {
-      rows.push('<div class="mp-you"><b>YOU</b> ' + (this.player ? this.player.name : this.name) +
-        ' · ' + (this.mode === 'host' ? 'host' : 'guest') + '</div>');
+      rows.push('<div class="mp-you"><b>' + I18N.t('mp.you') + '</b> ' + (this.player ? this.player.name : this.name) +
+        ' · ' + I18N.t(this.mode === 'host' ? 'mp.host' : 'mp.guest') + '</div>');
       for (const v of this.visitors.values()) {
         const here = (v.tileX + 1) + ',' + (v.tileY + 1);
         rows.push('<div class="mp-who" role="button" tabindex="0" data-visitor-id="' + v.id + '" ' +
-          'title="Look at ' + v.name + '">' +
-          '<b>' + v.name + '</b> <span class="mp-at">at ' + here + '</span>' +
-          '<span class="mp-wave" data-visitor-wave="' + v.id + '" title="Wave at ' + v.name + '">wave</span>' +
+          'title="' + I18N.t('mp.lookTitle', { name: v.name }) + '">' +
+          '<b>' + v.name + '</b> <span class="mp-at">' + I18N.t('mp.at', { pos: here }) + '</span>' +
+          '<span class="mp-wave" data-visitor-wave="' + v.id + '" title="' + I18N.t('mp.waveTitle', { name: v.name }) + '">' +
+          I18N.t('mp.waveRow') + '</span>' +
           '</div>');
       }
       if (!this.visitors.size) {
-        rows.push('<div class="mp-you">' + (this.connecting ? 'connecting…' : 'no visitors yet') + '</div>');
+        rows.push('<div class="mp-you">' + (this.connecting ? I18N.t('mp.connecting') : I18N.t('mp.none')) + '</div>');
       }
     }
     const html = rows.join('');
@@ -8053,7 +9397,7 @@ const Multiplayer = {
   joinFromInput() {
     const inp = document.getElementById('mpJoinInput');
     const code = this.normalizeCode(inp ? inp.value : '');
-    if (!code) { Toast.show('Type the 4-character room code.', 'bad'); return false; }
+    if (!code) { Toast.show(I18N.t('toast.needCode'), 'bad'); return false; }
     this.togglePanel(false);
     return this.start('join', code);
   },
@@ -8068,11 +9412,11 @@ const Multiplayer = {
   copyInvite() {
     if (!this.active) { this.hostNew(); return false; }
     const url = this.inviteURL();
-    const done = () => Toast.show('Invite copied — room ' + this.room + '.', 'good', 3600);
+    const done = () => Toast.show(I18N.t('toast.inviteCopied', { room: this.room }), 'good', 3600);
     const fallback = () => {
       const inp = document.getElementById('mpJoinInput');
       if (inp) { try { inp.value = this.room; inp.select(); } catch (e) { /* ignore */ } }
-      Toast.show('Room code: ' + this.room, 'good', 4200);
+      Toast.show(I18N.t('toast.roomCode', { room: this.room }), 'good', 4200);
     };
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText && url) {

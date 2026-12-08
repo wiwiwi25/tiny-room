@@ -1921,6 +1921,256 @@ test('dialogue: she quotes what you just moved, greets a new time slot, hisses f
     JSON.stringify(String(h.line).slice(0, 26)) + ' time=' + nightLine;
 `));
 
+/* ---- I18N: four languages, no missing keys ---------------------------
+   The dictionary is the single source of truth: English is the reference and
+   every other language must define the same keys, so a half-finished
+   translation can never ship as a blank chip or an empty speech bubble.  */
+test('i18n: every language defines every key (English is the reference)', () => run(`
+  const LANGS = I18N_TEXT;
+  const en = Object.keys(LANGS.en);
+  const missing = [];
+  for (const code of ['es', 'fr', 'zh']) {
+    for (const k of en) {
+      const v = LANGS[code][k];
+      const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim()) ||
+        (Array.isArray(v) && (!v.length || v.some(s => !String(s).trim())));
+      if (empty) missing.push(code + ':' + k);
+    }
+  }
+  /* …and a translated key never comes back as the raw key name */
+  const broken = [];
+  I18N.set('zh');
+  for (const k of ['hud.decorate', 'hud.drawer', 'hud.reset', 'npc.talk', 'mp.join', 'vis.wave',
+    'toast.removed', 'toast.notThere', 'reason.blocked', 'start.sub']) {
+    if (I18N.t(k) === k) broken.push(k);
+  }
+  /* t() interpolates {name} / {item} / {time} */
+  I18N.set('en');
+  const vars = I18N.t('toast.removed', { item: 'Mug' }) === 'Removed Mug.' &&
+    I18N.t('toast.placedOnProp', { parent: 'desk' }) === 'Placed on the desk.' &&
+    I18N.t('toast.needsTime', { time: 12 }) === 'She needs 12s — or an apology.';
+  const furn = I18N.furn('diningTable') === 'Dining Table' && I18N.furn('plate') === 'Dinner Plate';
+  if (missing.length || broken.length || !vars || !furn) throw new Error(
+    'missing=' + missing.slice(0, 6).join(',') + '(' + missing.length + ')' +
+    ' broken=' + broken.join(',') + ' vars=' + vars + ' furn=' + furn);
+  'PASS keys=' + en.length + ' langs=' + Object.keys(LANGS).length + ' missing=0';
+`));
+
+/* ---- I18N: switching repaints the room without a reload -------------- */
+test('i18n: switching language repaints HUD, drawer, names and her dialogue', () => run(`
+  SaveSystem.resetAll(false);
+  const snap = (code) => {
+    I18N.set(code);
+    HUD.activeCat = 'seating';
+    HUD.buildDrawer();
+    const tabs = document.getElementById('drawerTabs').children.map(b => b.textContent).slice(-10);
+    const cards = (document.getElementById('drawerGrid').children || [])
+      .map(c => (c.children && c.children[1] ? c.children[1].textContent : '')).slice(-4);
+    const rel = { friendship: 0.9, irritation: 0.02 };
+    const warm = NpcReaction.pick({ rel, activity: 'idle', repeat: 0, memory: null });
+    const hiss = NpcReaction.pick({ rel: { friendship: 0.4, irritation: 0.9 }, activity: 'idle',
+      repeat: 5, hiss: true, memory: null });
+    const busy = NpcReaction.pick({ rel, activity: 'cook', repeat: 0, memory: null });
+    return {
+      code,
+      drawerBtn: document.getElementById('btnDrawer').textContent,
+      rotateBtn: document.getElementById('btnRotate').textContent,
+      tabs: tabs.join('|'),
+      sofa: cards.join('|'),
+      warm: warm.line, hiss: hiss.line, busy: busy.line,
+      warmPool: I18N.pool('npc.lines.warm', []).join(' '),
+      hissPool: I18N.pool('npc.lines.hiss', []).join(' '),
+      table: I18N.furn('diningTable'), plate: I18N.furn('plate')
+    };
+  };
+  const es2 = snap('es'), fr = snap('fr'), zh = snap('zh'), en = snap('en');
+  const differs = (a, b) => !!a && !!b && a !== b;
+  const checks = {
+    esDrawer: es2.drawerBtn === 'Cajón', frDrawer: fr.drawerBtn === 'Tiroir',
+    zhDrawer: zh.drawerBtn === '抽屉', enDrawer: en.drawerBtn === 'Drawer',
+    enRotate: en.rotateBtn === 'Rotate',
+    esTabs: es2.tabs.indexOf('Asientos') === 0, frTabs: fr.tabs.indexOf('Assises') === 0,
+    zhTabs: zh.tabs.indexOf('座椅') === 0,
+    esSofa: es2.sofa.indexOf('Sofá') === 0, frSofa: fr.sofa.indexOf('Canapé') === 0,
+    zhSofa: zh.sofa.indexOf('沙发') > 0,
+    esTable: es2.table === 'Mesa de comedor', frPlate: fr.plate === 'Assiette plate',
+    zhPlate: zh.plate === '餐盘',
+    esChars: /[áéíóúñ¿]/i.test(es2.warmPool), frChars: /[àâçéèêîôû]/i.test(fr.warmPool),
+    zhChars: /[\u4e00-\u9fff]/.test(zh.warmPool),
+    esHiss: es2.hissPool.indexOf('#!') >= 0, frHiss: fr.hissPool.indexOf('#!') >= 0,
+    zhHiss: zh.hissPool.indexOf('#!') >= 0,
+    esBusy: differs(es2.busy, en.busy), frBusy: differs(fr.busy, en.busy)
+  };
+  const bad = Object.keys(checks).filter(k => !checks[k]);
+  I18N.set('en');
+  if (bad.length) throw new Error('failed=' + bad.join(',') + ' | es.sofa=' + es2.sofa +
+    ' | es.tabs=' + es2.tabs + ' | zh.warm=' + zh.warm + ' | fr.warm=' + fr.warm);
+  'PASS es=' + es2.drawerBtn + '/' + es2.tabs.split('|')[0] + '/' + es2.sofa.split('|')[0] +
+    ' fr=' + fr.drawerBtn + ' zh=' + zh.drawerBtn + '/' + zh.sofa.split('|')[0];
+`));
+
+/* ---- I18N: the choice sticks, and the footer stays on one row -------- */
+test('i18n: the choice persists and wide labels never wrap the footer', () => run(`
+  I18N.set('fr');
+  const stored = localStorage.getItem(I18N_KEY);
+  /* a reload: nothing but storage tells the game which language to speak */
+  I18N.lang = 'en';
+  const reloaded = I18N.init();
+  const rows = {};
+  let allFit = true, allSingle = true;
+  for (const code of ['en', 'es', 'fr', 'zh']) {
+    I18N.set(code);
+    const m = HUD.fitRow();
+    rows[code] = { w: m.width, avail: m.avail, fits: m.fitted, scale: Number(m.scale.toFixed(2)) };
+    if (!m.fitted) allFit = false;
+    if (!m.singleRow) allSingle = false;
+    /* with the footer measured as a single row, the popovers must clear it */
+    const vh = window.innerHeight;
+    const hud = document.getElementById('hud');
+    const top = vh - 44;
+    hud._rect = { top, bottom: vh - 10, height: 44, left: 100, right: 1180, width: 1080 };
+    const bottom = HUD.anchorPanels();
+    const drawer = document.getElementById('drawer');
+    drawer._contentH = 240;
+    const box = drawer.getBoundingClientRect();
+    if (!(bottom >= vh - top - 1) || box.bottom > top + 1) throw new Error(code + ': drawer ' +
+      JSON.stringify(box) + ' hudTop=' + top + ' bottom=' + bottom);
+  }
+  const hud = document.getElementById('hud');
+  const nowrap = hud.style.flexWrap === 'nowrap';
+  const shrunk = rows.es.scale < 1 || rows.fr.scale < 1 || rows.zh.scale < 1;
+  I18N.set('en');
+  const backToEn = I18N.lang === 'en' && localStorage.getItem(I18N_KEY) === 'en';
+  const ok = stored === 'fr' && reloaded === 'fr' && allFit && allSingle && nowrap && shrunk && backToEn;
+  if (!ok) throw new Error('stored=' + stored + ' reloaded=' + reloaded + ' allFit=' + allFit +
+    ' single=' + allSingle + ' nowrap=' + nowrap + ' shrunk=' + shrunk + ' rows=' + JSON.stringify(rows));
+  'PASS stored=' + stored + ' widths=' + JSON.stringify(rows);
+`));
+
+/* ---- I18N: canvas pixel tags fall back for accented + CJK names ----- */
+test('i18n: pixel nametags never render blank for á é ñ ü ç or 中文', () => run(`
+  const ascii = PixelText.canRender('NELA') && PixelText.canRender('ROOM 7') && !PixelText.canRender('MUÑOZ');
+  const wide = PixelText.get('MUÑOZ', 0xffffff);
+  const cjk = PixelText.get('小明', 0xffffff);
+  const again = PixelText.get('小明', 0xffffff);
+  const cached = again === cjk;
+  /* the ASCII path is untouched: 3x5 glyphs, one pixel per column step */
+  const plain = PixelText.get('VISITOR', 0xffffff);
+  const bitmap = plain.h === 5 && plain.w === Math.max(1, 7 * 4 - 1) && !plain.soft;
+  const softOk = !!wide.canvas && wide.w > 0 && wide.h > 0 && wide.soft === true &&
+    !!cjk.canvas && cjk.w > 0 && cjk.h > 0 && cjk.soft === true;
+  if (!(ascii && bitmap && softOk && cached)) throw new Error('ascii=' + ascii + ' bitmap=' + bitmap +
+    ' soft=' + softOk + ' cached=' + cached + ' wide=' + JSON.stringify({ w: wide.w, h: wide.h }) +
+    ' cjk=' + JSON.stringify({ w: cjk.w, h: cjk.h }));
+  'PASS bitmap=' + plain.w + 'x' + plain.h + ' soft=' + wide.w + 'x' + wide.h + '/' + cjk.w + 'x' + cjk.h;
+`));
+
+/* ---- MULTI-TILE WELDING: the dining table carries its plates ---------
+   The default room puts a dinner plate and a noodle bowl on the 2x1 dining
+   table. They must stay welded (on === table.id) and ride every move and
+   quarter turn — and a prop that merely *overlaps* a multi-tile table's
+   footprint has to weld to it with the right local offsets.              */
+test('weld: the dining table carries its plate and bowl through moves + rotations', () => run(`
+  SaveSystem.resetAll(false);
+  const table = GridWorld.find('diningTable');
+  if (!table) throw new Error('the preset has no dining table');
+  const kids = GridWorld.allChildren(table);
+  const plate = kids.find(c => c.type === 'plate');
+  const bowl = kids.find(c => c.type === 'foodBowl');
+  const weldedAtStart = !!plate && !!bowl && plate.on === table.id && bowl.on === table.id;
+  const startTiles = (plate ? plate.x + ',' + plate.y : '-') + ' ' + (bowl ? bowl.x + ',' + bowl.y : '-');
+  /* 1) drag the table two tiles over: every child follows, still welded */
+  GridWorld.move(table, 5, 4);
+  const movedOk = GridWorld.allChildren(table).every(c => c.on === table.id &&
+    c.x === table.x + (c.ox | 0) && c.y === table.y + (c.oy | 0));
+  /* 2) four quarter turns: children stay inside the rotated footprint */
+  let insideAll = true, weldedAll = true;
+  const shapes = [];
+  for (let r = 0; r < 4; r++) {
+    GridWorld.move(table, table.x, table.y, r);
+    const fp = GridWorld.footprint(table);
+    shapes.push(fp.w + 'x' + fp.h);
+    for (const c of GridWorld.allChildren(table)) {
+      if (c.on !== table.id) weldedAll = false;
+      if (!(c.x >= table.x && c.x < table.x + fp.w && c.y >= table.y && c.y < table.y + fp.h)) insideAll = false;
+    }
+  }
+  const settled = GridWorld.weldAll() === 0;       /* the room is already welded */
+  /* 3) a loose prop overlapping the FAR tile of a 2x1 table welds to it */
+  GridWorld.objects.length = 0; GridWorld.nextId = 1;
+  const t2 = GridWorld.add('diningTable', 3, 3, 0);
+  const mug = GridWorld.add('mug', 4, 3, 0);        /* far tile, never welded */
+  const fixed = GridWorld.weldAll();
+  const farWelded = mug.on === t2.id && mug.ox === 1 && mug.oy === 0;
+  const coversFar = GridWorld.coversTile(t2, 4, 3);   /* the far tile, before rotating */
+  /* …and rotating that table one quarter turn swaps the footprint cleanly */
+  GridWorld.move(t2, t2.x, t2.y, 1);
+  const afterRot = mug.on === t2.id && mug.ox === 0 && mug.oy === 1 &&
+    mug.x === t2.x && mug.y === t2.y + 1;
+  const ok = weldedAtStart && movedOk && insideAll && weldedAll && settled && farWelded &&
+    afterRot && fixed >= 1 && coversFar;
+  if (!ok) throw new Error('start=' + weldedAtStart + '(' + startTiles + ') moved=' + movedOk +
+    ' inside=' + insideAll + ' welded=' + weldedAll + ' settled=' + settled +
+    ' far=' + farWelded + ' rot=' + afterRot + ' fixed=' + fixed +
+    ' covers=' + coversFar + ' shapes=' + shapes.join(','));
+  'PASS start=' + startTiles + ' shapes=' + shapes.join(',') + ' far=' + mug.ox + ',' + mug.oy;
+`));
+
+/* ---- PROP PRIORITY: a plate on the table is not a poke ---------------- */
+test('pick: a stackable prop beside the roommate answers as a prop, not a poke', () => run(`
+  SaveSystem.resetAll(false);
+  InteractionController.enabled = true;
+  InteractionController.setMode('decorate');
+  InteractionController.reset();
+  /* the hit list is rebuilt every frame, so draw once before picking from it */
+  window.__t = (window.__t || 0) + 16;
+  App.loop(window.__t);
+  const npcEntry = Renderer.hit.find(x => x.o && x.o.isNPC);
+  if (!npcEntry) throw new Error('she is not in the hit list');
+  const plate = GridWorld.objects.find(o => o.type === 'plate' && o.on);
+  if (!plate) throw new Error('the preset has no plate on a table');
+  const before = InteractionUI.reactionCount;
+  /* her hitbox is tall, so the plate sits inside it on screen. Both entries are
+     synthetic (no pixel data → bounds decide), which keeps the test stable.  */
+  const at = { wx: npcEntry.wx + 4, wy: npcEntry.wy + 20, w: 22, h: 16 };
+  Renderer.hit.push({ o: plate, cv: null, wx: at.wx, wy: at.wy, w: at.w, h: at.h });
+  const inside = Renderer.toScreen(at.wx + at.w / 2, at.wy + at.h / 2);
+  const realPick = InteractionController.pick;
+  InteractionController.pick = () => NPC_PICK;         /* she wins the naive pick */
+  const propFound = InteractionController.propAt(inside.x, inside.y);
+  InteractionController.onDown(inside.x, inside.y, {});
+  const grabbed = !!InteractionController.drag && InteractionController.drag.id === plate.id;
+  const noPoke = InteractionUI.reactionCount === before && !InteractionUI.isOpen();
+  InteractionController.onUp(inside.x, inside.y);
+  /* away from the plate the same click still talks to her */
+  const noPropThere = InteractionController.propAt(inside.x + 300, inside.y + 120) === null;
+  Renderer.hit.pop();                                   /* the plate is out of the way */
+  InteractionController.pick = () => NPC_PICK;
+  InteractionController.onDown(inside.x, inside.y, {});
+  const poked = InteractionUI.reactionCount === before + 1;
+  InteractionController.onUp(inside.x, inside.y);
+  /* floor furniture underneath her keeps the normal depth order: a sofa never
+     steals the click, only a small tabletop prop does */
+  Renderer.hit.push({ o: plate, cv: null, wx: at.wx, wy: at.wy, w: at.w, h: at.h });
+  const sofa = GridWorld.objects.find(o => o.type === 'sofa');
+  const sofaEntry = { o: sofa, cv: null, wx: at.wx - 40, wy: at.wy - 40, w: 40, h: 30 };
+  Renderer.hit.push(sofaEntry);
+  const sofaPoint = Renderer.toScreen(sofaEntry.wx + 4, sofaEntry.wy + 4);
+  const sofaIsNotProp = InteractionController.propAt(sofaPoint.x, sofaPoint.y) === null ||
+    InteractionController.propAt(sofaPoint.x, sofaPoint.y).id !== sofa.id;
+  Renderer.hit.pop(); Renderer.hit.pop();
+  InteractionController.pick = realPick;
+  InteractionController.selectedId = null;
+  InteractionController.drag = null;
+  InteractionUI.close();
+  const ok = !!propFound && propFound.id === plate.id && grabbed && noPoke &&
+    noPropThere && poked && sofaIsNotProp;
+  if (!ok) throw new Error('prop=' + (propFound && propFound.type) + ' grabbed=' + grabbed +
+    ' noPoke=' + noPoke + ' offProp=' + noPropThere + ' poked=' + poked + ' sofa=' + sofaIsNotProp +
+    ' reactions=' + InteractionUI.reactionCount + ' before=' + before);
+  'PASS grabbed=' + plate.type + ' poked=' + poked + ' sofaIgnored=' + sofaIsNotProp;
+`));
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
