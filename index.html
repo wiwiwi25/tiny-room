@@ -258,6 +258,31 @@
   #visitorBar .who{font-size:9.5px; letter-spacing:.6px; color:#ffd39a; margin-right:2px}
   #visitorBar .px-btn{font-size:9.5px; padding:4px 7px 3px}
 
+  /* ---------- Chat: composer + recent log, host and guest alike --------
+     The composer only exists once a room is open (`.on`), so the popover
+     never shows a dead text field before you host or join. The input keeps
+     its own case — `#mpPanel input` upper-cases the room code and the
+     nametag, which would shout every chat line you type.                 */
+  #btnChat{display:none; letter-spacing:1px}
+  #btnChat.on{display:inline-block}
+  #mpPanel .mp-chatrow{display:none; gap:6px; align-items:center; margin-top:6px}
+  #mpPanel .mp-chatrow.on{display:flex}
+  #mpPanel input.mp-chat{
+    flex:1 1 120px; width:auto; font-size:10px; letter-spacing:.4px;
+    text-transform:none; padding:4px 6px;
+  }
+  #mpPanel .mp-chatlog{display:none}
+  #mpPanel .mp-chatlog.on{display:block; max-height:84px; overflow-y:auto}
+  #mpPanel .mp-chatlog .mp-line{font-size:9px; line-height:1.45; padding:1px 2px 2px;
+    opacity:.95; word-break:break-word}
+  #mpPanel .mp-chatlog .mp-line .mp-from{color:#ffd39a; font-weight:normal}
+  #mpPanel .mp-chatlog .mp-line.self .mp-from{color:#b8d69a}
+  #visitorBar .vis-chat{
+    font:inherit; font-size:9.5px; letter-spacing:.3px; text-transform:none;
+    width:128px; background:#1b1410; color:#ffe9c4; border:2px solid #6b543a; padding:3px 5px;
+  }
+  @media(max-width:520px){#visitorBar .vis-chat{width:96px}}
+
 </style>
 </head>
 <body>
@@ -298,6 +323,7 @@
     <button class="px-btn tiny" id="btnMP" data-i18n-title="tip.mp">
       <span id="mpPill"><span class="dot" id="mpDot"></span><span id="mpLabel" data-i18n="hud.multiplayer">MULTIPLAYER</span><span class="mp-count" id="mpCount">1</span></span>
     </button>
+    <button class="px-btn tiny" id="btnChat" data-i18n="hud.chat" data-i18n-title="tip.chat">CHAT</button>
   </div>
   <div class="divider"></div>
   <div class="group">
@@ -342,6 +368,9 @@
   <button class="px-btn" data-visitor-action="emote" data-i18n="vis.emote">Send Emote</button>
   <button class="px-btn" data-visitor-action="chat" data-i18n="vis.chat">Quick Chat</button>
   <button class="px-btn" data-visitor-action="highfive" data-i18n="vis.hi5">High-Five</button>
+  <input id="visChatInput" class="vis-chat" maxlength="80" placeholder="Say something…"
+         data-i18n-ph="mp.chatPh" data-i18n-aria="mp.chatPh" autocomplete="off" spellcheck="false">
+  <button class="px-btn" id="visChatSend" data-i18n="mp.send">Send</button>
   <button class="px-btn" data-visitor-action="close" data-i18n-title="vis.close">×</button>
 </div>
 
@@ -371,6 +400,12 @@
   </div>
   <div class="mp-note" id="mpNote">Peer-to-peer, no server. Share the link — visitors walk into the same apartment.</div>
   <div class="mp-list" id="mpList"></div>
+  <div class="mp-row mp-chatrow" id="mpChatRow">
+    <input id="mpChatInput" class="mp-chat" maxlength="80" placeholder="Say something…"
+           data-i18n-ph="mp.chatPh" data-i18n-aria="mp.chatPh" autocomplete="off" spellcheck="false">
+    <button class="px-btn" id="mpChatSend" data-i18n="mp.send">Send</button>
+  </div>
+  <div class="mp-list mp-chatlog" id="mpChatLog" aria-live="polite" aria-label="Recent chat"></div>
   <div class="mp-tip" id="mpTip">Heads up: a strict ad/tracker blocker (<b>Brave Shields</b>, uBlock, Safari Lockdown) can stop WebRTC signalling on <b>*.github.io</b>. If a friend never connects, allow this domain for the tab and rejoin.</div>
 </div>
 <div id="toasts"></div>
@@ -958,7 +993,11 @@ Object.assign(I18N_TEXT.en, {
   'mp.chat': ['Nice place!', 'That sofa works.', 'Are you watering those?', 'I moved a chair. Sorry.',
     'Is that a new lamp?', 'One sec — coffee.', 'This flat is coming together.', 'I am just looking around.'],
   'vis.title': 'Visitor interactions', 'vis.who': 'VISITOR', 'vis.wave': 'Wave',
-  'vis.emote': 'Send Emote', 'vis.chat': 'Quick Chat', 'vis.hi5': 'High-Five', 'vis.close': 'Close'
+  'vis.emote': 'Send Emote', 'vis.chat': 'Quick Chat', 'vis.hi5': 'High-Five', 'vis.close': 'Close',
+  /* --- free-text chat: composer, log and the CHAT chip on the footer --- */
+  'hud.chat': 'CHAT', 'tip.chat': 'Chat with the room (Enter)',
+  'mp.chatPh': 'Say something…', 'mp.send': 'Send', 'mp.chatLog': 'Recent chat',
+  'mp.chatEmpty': 'No messages yet — say hi.'
 });
 Object.assign(I18N_TEXT.en, {
   /* --- the roommate: pill menu, meters, status line --- */
@@ -1168,7 +1207,10 @@ Object.assign(I18N_TEXT.es, {
   'mp.chat': ['¡Qué sitio!', 'Ese sofá funciona.', '¿Estás regando eso?', 'He movido una silla. Perdón.',
     '¿Esa lámpara es nueva?', 'Un momento — café.', 'Este piso va tomando forma.', 'Solo estoy mirando.'],
   'vis.title': 'Interacciones con visitantes', 'vis.who': 'VISITANTE', 'vis.wave': 'Saludar',
-  'vis.emote': 'Enviar gesto', 'vis.chat': 'Charla rápida', 'vis.hi5': 'Choca esos cinco', 'vis.close': 'Cerrar'
+  'vis.emote': 'Enviar gesto', 'vis.chat': 'Charla rápida', 'vis.hi5': 'Choca esos cinco', 'vis.close': 'Cerrar',
+  'hud.chat': 'CHARLA', 'tip.chat': 'Charla con la sala (Enter)',
+  'mp.chatPh': 'Di algo…', 'mp.send': 'Enviar', 'mp.chatLog': 'Charla reciente',
+  'mp.chatEmpty': 'Aún no hay mensajes — saluda.'
 });
 Object.assign(I18N_TEXT.es, {
   'npc.title': 'COMPAÑERA', 'npc.atHome': 'en casa', 'npc.interact': 'HABLAR',
@@ -1363,7 +1405,10 @@ Object.assign(I18N_TEXT.fr, {
   'mp.chat': ['Joli coin !', 'Ce canapé marche bien.', 'Tu arroses tout ça ?', 'J’ai bougé une chaise. Pardon.',
     'Elle est neuve, cette lampe ?', 'Une seconde — café.', 'Cet appart prend forme.', 'Je regarde juste.'],
   'vis.title': 'Interactions avec les visiteurs', 'vis.who': 'VISITEUR', 'vis.wave': 'Saluer',
-  'vis.emote': 'Envoyer un geste', 'vis.chat': 'Discussion rapide', 'vis.hi5': 'Check', 'vis.close': 'Fermer'
+  'vis.emote': 'Envoyer un geste', 'vis.chat': 'Discussion rapide', 'vis.hi5': 'Check', 'vis.close': 'Fermer',
+  'hud.chat': 'DISCUTER', 'tip.chat': 'Discuter avec la salle (Entrée)',
+  'mp.chatPh': 'Dis quelque chose…', 'mp.send': 'Envoyer', 'mp.chatLog': 'Discussion récente',
+  'mp.chatEmpty': 'Pas encore de messages — dis bonjour.'
 });
 Object.assign(I18N_TEXT.fr, {
   'npc.title': 'COLOC', 'npc.atHome': 'à la maison', 'npc.interact': 'PARLER',
@@ -1557,7 +1602,10 @@ Object.assign(I18N_TEXT.zh, {
   'mp.chat': ['这地方不错！', '这张沙发挺合适。', '你在浇花吗？', '我挪了一把椅子，抱歉。',
     '这盏灯是新的吗？', '等一下 — 咖啡。', '这间公寓越来越有样子了。', '我只是四处看看。'],
   'vis.title': '访客互动', 'vis.who': '访客', 'vis.wave': '挥手',
-  'vis.emote': '发送表情', 'vis.chat': '快捷聊天', 'vis.hi5': '击掌', 'vis.close': '关闭'
+  'vis.emote': '发送表情', 'vis.chat': '快捷聊天', 'vis.hi5': '击掌', 'vis.close': '关闭',
+  'hud.chat': '聊天', 'tip.chat': '和房间里的人聊天（回车）',
+  'mp.chatPh': '说点什么…', 'mp.send': '发送', 'mp.chatLog': '最近聊天',
+  'mp.chatEmpty': '还没有消息 — 打个招呼吧。'
 });
 Object.assign(I18N_TEXT.zh, {
   'npc.title': '室友', 'npc.atHome': '在家', 'npc.interact': '互动',
@@ -3414,6 +3462,52 @@ const PixelText = {
     c = { canvas: buf.toCanvas(), w: buf.w, h: buf.h };
     this.cache.set(key, c);
     return c;
+  }
+};
+
+/* ---- chat bubbles -----------------------------------------------------
+   A chat line can be 80 characters and can be Spanish, French or Chinese,
+   so one 3x5 strip is not enough: the text is wrapped into at most four
+   lines, each line is rasterised by PixelText (bitmap when it is ASCII —
+   crisp pixels — and a real canvas font when it carries accents, ñ/ü/ç or
+   CJK, so 「你好」 and "¿qué tal?" never come out as boxes). The wrapped
+   sprite is cached per message, so a bubble costs one blit per frame.    */
+const ChatBubble = {
+  MAX_LINES: 4,
+  COLS: 24,                      /* glyphs per line, matching PixelText's cap */
+  LINE_H: 8,                     /* 5px caps + 3px leading                     */
+  cache: new Map(),
+  wrap(text) {
+    const raw = String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!raw) return [''];
+    if (raw.length <= this.COLS) return [raw];
+    const lines = [];
+    let rest = raw;
+    while (rest && lines.length < this.MAX_LINES) {
+      if (rest.length <= this.COLS) { lines.push(rest); rest = ''; break; }
+      /* prefer a word break, but Chinese has no spaces: hard-cut instead */
+      let cut = rest.lastIndexOf(' ', this.COLS);
+      if (cut <= 0) cut = this.COLS;
+      lines.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest && lines.length) {
+      const last = lines[lines.length - 1].slice(0, this.COLS - 3);
+      lines[lines.length - 1] = last + '...';       /* ASCII dots keep the atlas */
+    }
+    return lines.length ? lines : [''];
+  },
+  get(text) {
+    const key = String(text === undefined || text === null ? '' : text);
+    let hit = this.cache.get(key);
+    if (hit) return hit;
+    if (this.cache.size > 90) this.cache.clear();
+    const lines = this.wrap(key).map(l => PixelText.get(l, U32.ink));
+    let w = 1;
+    for (const s of lines) if (s.w > w) w = s.w;
+    hit = { lines, w, h: lines.length * this.LINE_H - 3, lh: this.LINE_H, text: key };
+    this.cache.set(key, hit);
+    return hit;
   }
 };
 
@@ -6058,6 +6152,36 @@ const Renderer = {
      procedural PixBuf art with their own palette. Nametags and chat lines
      are drawn with PixelText (a canvas-backed 3x5 font), never fillText,
      so they stay pixel-crisp at any camera zoom.                        */
+  /* a chat / quick-chat line: a cream card with a tail, drawn in crisp pixel
+     glyphs — or the canvas-font fallback for accents and Chinese, so "¿qué
+     tal?" and 「你好」 read exactly like the rest of the room              */
+  drawChatBubble(ctx, text, centerX, anchorY) {
+    const bub = ChatBubble.get(text);
+    if (!bub || !bub.w) return null;
+    const w = bub.w + 8, h = bub.h + 8;
+    const bx = Math.round(centerX - w / 2);
+    const by = Math.round(anchorY - 11 - h);
+    ctx.save();
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = '#fdf3dd';
+    ctx.fillRect(bx, by, w, h);
+    ctx.fillStyle = '#6d4e33';
+    ctx.fillRect(bx, by + h - 1, w, 1);
+    /* the tail, pointing down at the speaker's head */
+    const tip = Math.round(centerX);
+    ctx.fillStyle = '#fdf3dd';
+    ctx.beginPath();
+    ctx.moveTo(tip - 4, by + h - 2);
+    ctx.lineTo(tip + 4, by + h - 2);
+    ctx.lineTo(tip, by + h + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < bub.lines.length; i++) {
+      ctx.drawImage(bub.lines[i].canvas, bx + 4, by + 4 + i * bub.lh);
+    }
+    return { x: bx, y: by, w, h };
+  },
   drawVisitor(ctx, v, isSelf) {
     const spr = PlayerSprite.get(playerLook(v.lookIndex || 0), v.dir || 'S', v.frame | 0, v.pose || 'idle', 'neutral');
     const wp = IsoEngine.gridToWorld(v.fx, v.fy, 0);
@@ -6093,17 +6217,7 @@ const Renderer = {
       ctx.drawImage(es.canvas, Math.round(wp.x - es.ax), Math.round(ty - 20 + bob));
     }
     if (v.bubble && (v.bubbleUntil || 0) > SimulationClock.elapsed) {
-      const txt = PixelText.get(v.bubble, U32.ink);
-      const bx = Math.round(wp.x - txt.w / 2);
-      const by = Math.round(ty - txt.h - 12);
-      ctx.save();
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = '#fdf3dd';
-      ctx.fillRect(bx - 3, by - 3, txt.w + 6, txt.h + 6);
-      ctx.fillStyle = '#6d4e33';
-      ctx.fillRect(bx - 3, by + txt.h + 2, txt.w + 6, 1);
-      ctx.restore();
-      ctx.drawImage(txt.canvas, bx, by);
+      this.drawChatBubble(ctx, v.bubble, wp.x, ty);
     }
   },
   /* ---- ambience ------------------------------------------------------- */
@@ -6512,6 +6626,7 @@ const HUD = {
     push(t('hud.spd'), 9, 'label');
     push('II', 10); push('1x', 10); push('2x', 10); push('4x', 10);
     push(Multiplayer && Multiplayer.active ? String(Multiplayer.room || '') : t('hud.multiplayer'), 10);
+    if (Multiplayer && Multiplayer.active) push(t('hud.chat'), 10);
     push(t('hud.snd'), 10); push(t('hud.dbg'), 10); push(t('hud.reset'), 10);
     return out;
   },
@@ -6558,6 +6673,17 @@ const HUD = {
     setText('npcChip', 'npc.interact');
     setText('npcTitle', 'npc.title');
     setText('visitorWho', 'vis.who');
+    /* chat chrome: the footer chip, both SEND buttons, both placeholders.
+       (The markup carries data-i18n/-ph too, so the browser pass would cover
+       it — painting them here also keeps the headless harness honest.)   */
+    setText('btnChat', 'hud.chat'); setTitle('btnChat', 'tip.chat');
+    setText('mpChatSend', 'mp.send'); setText('visChatSend', 'mp.send');
+    for (const id of ['mpChatInput', 'visChatInput']) {
+      const el = $(id);
+      if (!el) continue;
+      el.placeholder = I18N.t('mp.chatPh');
+      if (el.setAttribute) { try { el.setAttribute('aria-label', I18N.t('mp.chatPh')); } catch (e) { /* older DOM */ } }
+    }
     /* the hijack badge is a live countdown, so it repaints from its own state */
     if (typeof CursorHijack !== 'undefined' && CursorHijack.syncBadge) CursorHijack.syncBadge();
     /* markup-driven pieces (mode chips, pill menu, mp panel, title card) */
@@ -8602,7 +8728,8 @@ const CursorHijack = {
      {t:'room_snapshot', at, day, stage, objects:[], npc, npcMood, rel,
       needs, host, peers}                         full state for a late joiner
      {t:'pos', fx, fy, dir, pose, frame}           movement
-     {t:'emote', kind} | {t:'chat', text} | {t:'hi5'}
+     {t:'emote', kind} | {t:'hi5'}
+     {t:'chat', from, id, name, mid, text}         free text, host and guest
      {t:'npc', kind, emote, line}                  shared roommate reaction
      {t:'cursor_hijack', targetId, duration}       she confiscated a cursor
      {t:'furn', op:'add'|'move'|'remove'|'state', o:{...}}
@@ -8611,6 +8738,19 @@ const CursorHijack = {
 const MP_LOOKS = (typeof PLAYER_LOOKS !== 'undefined' && PLAYER_LOOKS.length) ? PLAYER_LOOKS.length : 6;
 const MP_CHAT = ['Nice place!', 'That sofa works.', 'Are you watering those?', 'I moved a chair. Sorry.',
   'Is that a new lamp?', 'One sec — coffee.', 'This flat is coming together.', 'I am just looking around.'];
+/* free-text chat: 80 columns (the input's maxlength), five seconds over the
+   speaker's head, and the last fifteen lines kept in the popover           */
+const MP_CHAT_MAX = 80;
+const MP_CHAT_SECS = 5;
+const MP_CHAT_LOG = 15;
+/* the recent-chat log is the one place another player's text reaches innerHTML,
+   so every row is escaped on the way in: a guest cannot inject markup and a
+   name like "MUM & DAD" or "<3" still reads exactly as it was typed        */
+function escChat(s) {
+  return String(s === undefined || s === null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 function peerIdFor(code) { return 'tinyroom-' + String(code || '').toLowerCase(); }
 
 /* ---- WebRTC plumbing -------------------------------------------------
@@ -8804,6 +8944,9 @@ const Multiplayer = {
   connecting: false, reconnects: 0, connectTimeoutMs: MP_CONNECT_TIMEOUT_MS, _connectT: 0,
   camPan: null, snapshotAt: 0, remoteMood: '', prefsLoaded: false,
   stats: { sent: 0, got: 0, applied: 0 },
+  /* free-text chat: the recent log every panel renders, and the ids already
+     applied, so a line relayed twice (host relay + reconnect) is not doubled */
+  chatLog: [], chatSeen: [], chatSeq: 0,
   /* per-player standing with the roommate: who poked her, who brought a gift.
      Local score of the offender is authoritative and shared, so every client
      can hiss at the same display name. */
@@ -8838,6 +8981,42 @@ const Multiplayer = {
       nm.addEventListener('input', () => this.setName(nm.value, { typing: true }));
       nm.addEventListener('change', () => this.setName(nm.value, { typing: true }));
     }
+    /* ---- free-text chat: two composers, one protocol --------------------
+       The room popover keeps a composer and the recent log; the visitor bar
+       carries the same composer so a guest can answer while that visitor's
+       row is selected. Enter sends, Escape drops the draft and blurs.     */
+    for (const id of ['mpChatInput', 'visChatInput']) {
+      const el = $(id);
+      if (!el || !el.addEventListener) continue;
+      el.addEventListener('keydown', e => {
+        if (!e) return;
+        if (e.key === 'Enter') {
+          if (e.preventDefault) e.preventDefault();
+          this.sendChat(el.value);
+          el.value = '';
+          return;
+        }
+        if (e.key === 'Escape') {
+          if (e.preventDefault) e.preventDefault();
+          const empty = !String(el.value || '').trim();
+          el.value = '';
+          if (el.blur) { try { el.blur(); } catch (err) { /* ignore */ } }
+          if (empty && id === 'mpChatInput' && this.panelOpen) this.togglePanel(false);
+        }
+      });
+    }
+    for (const id of ['mpChatSend', 'visChatSend']) {
+      const el = $(id);
+      if (el && el.addEventListener) el.addEventListener('click', e => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        this.sendChatFromInputs();
+      });
+    }
+    const chip = $('btnChat');
+    if (chip && chip.addEventListener) chip.addEventListener('click', e => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      this.focusChat();
+    });
     const bar = $('visitorBar');
     if (bar) {
       bar.addEventListener('click', e => {
@@ -8869,6 +9048,21 @@ const Multiplayer = {
         if (d) this.held.delete(d);
       }, true);
       window.addEventListener('blur', () => this.held.clear());
+    }
+    /* Enter anywhere in the room lands in the chat composer — unless you are
+       already typing in a field (room code, your name, a chat line) or a footer
+       chip still holds focus, where Enter keeps its usual "press me again"
+       meaning and can never re-fire a destructive action like RESET.        */
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('keydown', e => {
+        if (!e || !this.active) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key !== 'Enter') return;
+        const tag = ((e.target && e.target.tagName) || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
+        if (e.preventDefault) e.preventDefault();
+        this.focusChat();
+      });
     }
     this.patchScene();
     this.updatePill();
@@ -9530,10 +9724,25 @@ const Multiplayer = {
     }
   },
   applyRemoteChat(msg) {
+    const text = this.cleanChat(msg && msg.text);
+    if (!text) return null;
+    /* the host relays a guest's line to everybody, so the same mid can reach
+       us twice across a reconnect: log it once, speak it once              */
+    const mid = String((msg && msg.mid) || '');
+    if (mid) {
+      if (this.chatSeen.indexOf(mid) >= 0) return null;
+      this.chatSeen.push(mid);
+      while (this.chatSeen.length > 60) this.chatSeen.shift();
+    }
     const v = this.visitors.get(msg.from);
-    if (!v) return;
-    v.bubble = String(msg.text || '').slice(0, 60);
-    v.bubbleUntil = SimulationClock.elapsed + 4.5;
+    const name = (v && v.name) || String((msg && msg.name) || 'VISITOR').slice(0, 12).toUpperCase();
+    if (v) {
+      v.bubble = text;
+      v.bubbleUntil = SimulationClock.elapsed + MP_CHAT_SECS;
+    }
+    this.chatPush(msg.from, name, text, false);
+    if (AudioEngine.playPop) AudioEngine.playPop();
+    return text;
   },
   applyHighFive(msg) {
     const v = this.visitors.get(msg.from);
@@ -9877,12 +10086,100 @@ const Multiplayer = {
     }
   },
   /* ---- social verbs -------------------------------------------------- */
+  /* every chat line passes through here: control characters and runs of
+     whitespace are flattened, the length is capped at the input's maxlength,
+     and an empty string can never be sent or logged                     */
+  cleanChat(raw) {
+    return String(raw === undefined || raw === null ? '' : raw)
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MP_CHAT_MAX);
+  },
+  /* recent chat: newest last, MP_CHAT_LOG deep, repainted on every line */
+  chatPush(id, name, text, self) {
+    const row = {
+      id: String(id || ''),
+      name: String(name || 'VISITOR').slice(0, 12).toUpperCase(),
+      text: String(text === undefined || text === null ? '' : text).slice(0, MP_CHAT_MAX),
+      self: !!self,
+      at: SimulationClock.elapsed
+    };
+    this.chatLog.push(row);
+    while (this.chatLog.length > MP_CHAT_LOG) this.chatLog.shift();
+    this.renderChatLog();
+    return row;
+  },
+  renderChatLog() {
+    const el = document.getElementById('mpChatLog');
+    if (!el) return '';
+    const rows = this.chatLog.map(r => '<div class="mp-line' + (r.self ? ' self' : '') + '">' +
+      '<b class="mp-from">' + escChat(r.name) + '</b> ' + escChat(r.text) + '</div>');
+    const html = rows.length
+      ? rows.join('')
+      : '<div class="mp-line" style="opacity:.6">' + escChat(I18N.t('mp.chatEmpty')) + '</div>';
+    if (el.innerHTML !== html) el.innerHTML = html;
+    /* keep the newest line in view; the log scrolls, the panel does not */
+    if (typeof el.scrollHeight === 'number' && typeof el.scrollTop === 'number') el.scrollTop = el.scrollHeight;
+    return html;
+  },
+  nextChatId() {
+    this.chatSeq = (this.chatSeq | 0) + 1;
+    return (this.selfId || 'me') + ':' + this.chatSeq;
+  },
+  /* a whole free-text line: sanitize, clear the composer, then say it */
+  sendChat(raw) {
+    const text = this.cleanChat(raw);
+    this.clearChatInputs();
+    if (!text) return '';
+    return this.say(text);
+  },
+  chatInputValue() {
+    for (const id of ['mpChatInput', 'visChatInput']) {
+      const el = document.getElementById(id);
+      if (el && el.value && String(el.value).trim()) return String(el.value);
+    }
+    return '';
+  },
+  sendChatFromInputs() {
+    return this.sendChat(this.chatInputValue());
+  },
+  clearChatInputs() {
+    for (const id of ['mpChatInput', 'visChatInput']) {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    }
+  },
+  /* Enter in the room springs the composer open and puts the caret in it */
+  focusChat() {
+    if (!this.active) return false;
+    const panel = document.getElementById('mpPanel');
+    const bar = document.getElementById('visitorBar');
+    const barOpen = !!(bar && bar.classList && bar.classList.contains('open'));
+    const panelOpen = !!(panel && panel.classList && panel.classList.contains('open'));
+    /* type wherever a composer is already on screen, otherwise open the
+       room popover so one Enter is all it takes to start typing        */
+    if (!panelOpen && barOpen) return this.focusInput('visChatInput');
+    if (!panelOpen) this.togglePanel(true);
+    return this.focusInput('mpChatInput');
+  },
+  focusInput(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.focus) return false;
+    try { el.focus(); } catch (e) { return false; }
+    if (el.select) { try { el.select(); } catch (e) { /* ignore */ } }
+    return true;
+  },
   say(text) {
-    const msg = String(text || pickOne(I18N.pool('mp.chat', MP_CHAT))).slice(0, 60);
+    const msg = this.cleanChat(text) || this.cleanChat(pickOne(I18N.pool('mp.chat', MP_CHAT)));
     const p = this.player;
-    if (p) { p.bubble = msg; p.bubbleUntil = SimulationClock.elapsed + 4.5; }
+    if (p) { p.bubble = msg; p.bubbleUntil = SimulationClock.elapsed + MP_CHAT_SECS; }
+    this.chatPush(this.selfId || 'you', (p && p.name) || this.name, msg, true);
+    if (AudioEngine.playPop) AudioEngine.playPop();
     if (!this.active) { NPCAgent.say(I18N.t('mp.saidAlone'), 3.2); return msg; }
-    this.send({ t: 'chat', text: msg });
+    /* {t:'chat', id, name, mid, text}: `id` is who spoke, `mid` is which line,
+       so a relay that reaches us twice is still only logged once          */
+    this.send({ t: 'chat', id: this.selfId, name: this.name, mid: this.nextChatId(), text: msg });
     return msg;
   },
   emote(kind) {
@@ -9947,6 +10244,9 @@ const Multiplayer = {
       const txt = this.active ? (this.room + ' · ' + (n + 1)) : I18N.t('hud.multiplayer');
       if (label.textContent !== txt) label.textContent = txt;
     }
+    /* the CHAT chip on the footer only exists while a room is open */
+    const chip = document.getElementById('btnChat');
+    if (chip && chip.classList) chip.classList.toggle('on', !!this.active);
     if (pill) {
       /* HOSTING / JOINING / LIVE / OFFLINE in the active language */
       const status = !this.active && !connecting ? 'mp.statusOffline'
@@ -9989,6 +10289,15 @@ const Multiplayer = {
     if (tip) tip.style.opacity = this.active ? '0.55' : '1';
     const leave = document.getElementById('mpLeave');
     if (leave) leave.disabled = !this.active;
+    /* the composer and the recent log belong to an open room */
+    const row = document.getElementById('mpChatRow');
+    if (row && row.classList) row.classList.toggle('on', !!this.active);
+    const log = document.getElementById('mpChatLog');
+    if (log) {
+      if (log.classList) log.classList.toggle('on', !!this.active);
+      if (log.setAttribute) { try { log.setAttribute('aria-label', I18N.t('mp.chatLog')); } catch (e) { /* older DOM */ } }
+    }
+    this.renderChatLog();
   },
   updateList() {
     const list = document.getElementById('mpList');
@@ -10088,6 +10397,11 @@ const Multiplayer = {
     this.visitors.clear();
     this.sidToVisitor.clear();
     this.held.clear();
+    /* the room's chat is over with the room: the panel empties out, and a
+       fresh browser field is waiting for the next one                    */
+    this.chatLog.length = 0;
+    this.chatSeen.length = 0;
+    this.clearChatInputs();
     this.closeVisitorBar();
     this.updatePill(); this.updatePanel(); this.updateList();
     if (was && !silent) AudioEngine.sfx('click');

@@ -1166,7 +1166,9 @@ const mpClient = `
       _peerPromise: null, panelOpen: false, _announced: false, _lastPosKey: '',
       stats: { sent: 0, got: 0, applied: 0 }, name: nm,
       /* every peer keeps its own grudges, not a shared reference */
-      playerScores: {}
+      playerScores: {},
+      /* …and its own chat log and dedupe window, never the host's arrays */
+      chatLog: [], chatSeen: [], chatSeq: 0
     });
     SaveSystem.resetAll(false);
     InteractionController.setMode('decorate');
@@ -2674,6 +2676,175 @@ test('pick: a prop on the counter/credenza wins over the surface it rests on', (
   'PASS ' + rows.join(' ');
 `));
 
+/* ---- CHAT: free text, both directions, bubbles, log and labels --------- */
+test('mp chat: a guest\'s free-text line bubbles for the host and the other guest', () => run(`
+  ${mpClient}
+  const G1 = freshClient('GUEST1');
+  const G2 = freshClient('GUEST2');
+  Multiplayer.start('host', 'CHT1');
+  G1.start('join', 'CHT1');
+  G2.start('join', 'CHT1');
+  const hostView = Multiplayer.visitors.get(G1.selfId);
+  const peerView = G2.visitors.get(G1.selfId);
+  if (!hostView || !peerView) throw new Error('guests never joined the room');
+  /* count the bubble pops: sending and hearing a line both make one */
+  let pops = 0;
+  const realPop = AudioEngine.playPop;
+  AudioEngine.playPop = function () { pops++; };
+  /* --- guest 1 types: the host relays it, so both screens speak --- */
+  const sent = G1.sendChat('hola!');
+  const bubble = hostView.bubble === 'hola!' && peerView.bubble === 'hola!' &&
+    Math.abs(hostView.bubbleUntil - SimulationClock.elapsed - MP_CHAT_SECS) < 0.001 &&
+    Math.abs(peerView.bubbleUntil - SimulationClock.elapsed - MP_CHAT_SECS) < 0.001;
+  const popped = pops >= 2;
+  /* the sender logs its own line; nobody relays it back to the sender */
+  const selfRow = G1.chatLog.length === 1 && G1.chatLog[0].text === 'hola!' &&
+    G1.chatLog[0].self === true && G1.chatLog[0].name === 'GUEST1';
+  const hostRow = Multiplayer.chatLog.length === 1 && Multiplayer.chatLog[0].text === 'hola!' &&
+    Multiplayer.chatLog[0].name === 'GUEST1' && Multiplayer.chatLog[0].self === false;
+  const peerRow = G2.chatLog.length === 1 && G2.chatLog[0].text === 'hola!' &&
+    G2.chatLog[0].name === 'GUEST1';
+  /* the panel's log is escaped markup ending in the newest line */
+  const html = Multiplayer.renderChatLog();
+  const shown = html.indexOf('GUEST1') >= 0 && html.indexOf('hola!') >= 0 &&
+    html.indexOf('mp-line') >= 0;
+  /* the same packet applied twice (relay + reconnect) logs once */
+  const mid = Multiplayer.chatSeen[Multiplayer.chatSeen.length - 1];
+  const before = Multiplayer.chatLog.length;
+  Multiplayer.applyRemoteChat({ t: 'chat', from: G1.selfId, name: 'GUEST1', mid: mid, text: 'hola!' });
+  const noDouble = Multiplayer.chatLog.length === before && !!mid;
+  /* accents, ñ/ü/ç and Chinese survive the whole trip */
+  const wide = '¿qué tal, ñandú? 你好，世界';
+  G1.sendChat(wide);
+  const unicode = hostView.bubble === wide && peerView.bubble === wide &&
+    G2.chatLog[G2.chatLog.length - 1].text === wide;
+  /* an 80-column line wraps into at most four rows, and the CJK part keeps
+     the canvas-font sprite instead of a row of '?' boxes */
+  const bub = ChatBubble.get(wide);
+  const longBub = ChatBubble.get('the quick brown fox jumps over the lazy dog and keeps going past the sofa');
+  const wrapped = longBub.lines.length > 1 && longBub.lines.length <= ChatBubble.MAX_LINES &&
+    longBub.lines.every(s => s.w > 0) && bub.lines.every(s => s.w > 0);
+  const soft = bub.lines.some(s => s.soft === true);
+  /* the card itself is drawn above the speaker, tail down */
+  const card = Renderer.drawChatBubble(Renderer.ctx, wide, 120, 240);
+  const drawn = !!card && card.w > 8 && card.h > 8 && card.y < 240;
+  AudioEngine.playPop = realPop;
+  if (!(bubble && popped && selfRow && hostRow && peerRow && shown && noDouble &&
+    unicode && wrapped && soft && drawn)) throw new Error(
+    'bubble=' + bubble + ' popped=' + pops + ' self=' + selfRow + ' host=' + hostRow +
+    ' peer=' + peerRow + ' shown=' + shown + ' noDouble=' + noDouble + ' unicode=' + unicode +
+    ' wrapped=' + wrapped + ' [' + longBub.lines.length + ' lines] soft=' + soft +
+    ' card=' + JSON.stringify(card));
+  'PASS guestLine=' + JSON.stringify(sent) + ' bubbles=host+guest pops=' + pops +
+    ' log=' + Multiplayer.chatLog.length + ' lines=' + longBub.lines.length +
+    ' cjk=' + (soft ? 'soft-font' : 'atlas') + ' card=' + card.w + 'x' + card.h;
+`));
+
+test('mp chat: the host reaches every guest, junk is sanitized and labels translate', () => run(`
+  ${mpClient}
+  const G1 = freshClient('GUEST1');
+  const G2 = freshClient('GUEST2');
+  Multiplayer.start('host', 'CHT2');
+  G1.start('join', 'CHT2');
+  G2.start('join', 'CHT2');
+  const hv1 = G1.visitors.get(Multiplayer.selfId);
+  const hv2 = G2.visitors.get(Multiplayer.selfId);
+  const inp = document.getElementById('mpChatInput');
+  const vis = document.getElementById('visChatInput');
+  const chip = document.getElementById('btnChat');
+  const row = document.getElementById('mpChatRow');
+  const logEl = document.getElementById('mpChatLog');
+  /* the composer only exists while a room is open */
+  Multiplayer.updatePill(); Multiplayer.updatePanel();
+  const opened = chip.classList.contains('on') && row.classList.contains('on') &&
+    logEl.classList.contains('on');
+  /* --- the host types: every guest speaks it --- */
+  const sent = Multiplayer.sendChat('  café  time\\n\\n  ☕  ');
+  const clean = sent === 'café time ☕';
+  const bubbles = hv1.bubble === sent && hv2.bubble === sent;
+  const rows = G1.chatLog.length === 1 && G2.chatLog.length === 1 &&
+    G1.chatLog[0].name === 'YOU' && G1.chatLog[0].text === sent && G1.chatLog[0].self === false &&
+    Multiplayer.chatLog[0].self === true;
+  /* empty and whitespace-only lines are never sent… */
+  const packets = Multiplayer.stats.sent;
+  const empty1 = Multiplayer.sendChat('');
+  const empty2 = Multiplayer.sendChat('   \\t \\n ');
+  const empty3 = Multiplayer.sendChat(null);
+  const silent = empty1 === '' && empty2 === '' && empty3 === '' &&
+    Multiplayer.stats.sent === packets &&
+    G1.chatLog.length === 1 && inp.value === '';
+  /* …and an over-long line is cut to the input's maxlength, not dropped */
+  const capped = Multiplayer.sendChat('x'.repeat(200));
+  const cut = capped.length === MP_CHAT_MAX && hv1.bubble.length === MP_CHAT_MAX &&
+    G2.chatLog[G2.chatLog.length - 1].text.length === MP_CHAT_MAX;
+  /* a line full of markup is escaped in the log, never executed */
+  Multiplayer.sendChat('<b>hi</b> & "bye"');
+  const escapedHtml = Multiplayer.renderChatLog();
+  const safe = escapedHtml.indexOf('<b>hi</b>') < 0 && escapedHtml.indexOf('&lt;b&gt;') >= 0 &&
+    escapedHtml.indexOf('&amp;') >= 0;
+  /* the log keeps the newest fifteen, names attached */
+  for (let i = 0; i < 20; i++) Multiplayer.sendChat('line ' + i);
+  const bounded = Multiplayer.chatLog.length === MP_CHAT_LOG &&
+    Multiplayer.chatLog[MP_CHAT_LOG - 1].text === 'line 19' &&
+    Multiplayer.chatLog[0].text === 'line 5';
+  /* Enter sends from the popover composer and clears the field */
+  inp.value = 'typed with enter';
+  inp.dispatch('keydown', { key: 'Enter' });
+  const entered = inp.value === '' &&
+    G2.chatLog[G2.chatLog.length - 1].text === 'typed with enter';
+  /* Escape drops the draft and sends nothing */
+  const beforeEsc = G2.chatLog.length;
+  inp.value = 'never sent';
+  inp.dispatch('keydown', { key: 'Escape' });
+  const escapeDrops = inp.value === '' && G2.chatLog.length === beforeEsc;
+  /* the visitor bar carries the same composer */
+  vis.value = 'from the bar';
+  vis.dispatch('keydown', { key: 'Enter' });
+  const fromBar = vis.value === '' &&
+    G2.chatLog[G2.chatLog.length - 1].text === 'from the bar';
+  /* Enter anywhere opens the composer, and SEND answers a click */
+  document.getElementById('visitorBar').classList.remove('open');
+  Multiplayer.togglePanel(false);
+  const focused = Multiplayer.focusChat() === true &&
+    document.getElementById('mpPanel').classList.contains('open');
+  inp.value = 'clicked send';
+  document.getElementById('mpChatSend').click();
+  const clicked = G2.chatLog[G2.chatLog.length - 1].text === 'clicked send' && inp.value === '';
+  /* --- every chat label is translated in all four languages --- */
+  const labels = {};
+  for (const code of ['en', 'es', 'fr', 'zh']) {
+    I18N.set(code);
+    labels[code] = {
+      ph: document.getElementById('mpChatInput').placeholder,
+      visPh: vis.placeholder,
+      send: document.getElementById('mpChatSend').textContent,
+      chip: chip.textContent
+    };
+  }
+  const keys = ['en', 'es', 'fr', 'zh'];
+  const translated = keys.every(c => labels[c].ph && labels[c].visPh === labels[c].ph &&
+    labels[c].send && labels[c].chip && labels[c].ph !== 'mp.chatPh') &&
+    labels.en.ph === 'Say something…' && labels.es.ph === 'Di algo…' &&
+    labels.fr.ph === 'Dis quelque chose…' && labels.zh.ph === '说点什么…' &&
+    new Set(keys.map(c => labels[c].ph)).size === 4 &&
+    new Set(keys.map(c => labels[c].send)).size === 4;
+  I18N.set('en');
+  /* leaving the room takes the composer, the log and the chip with it */
+  Multiplayer.leave(); G1.leave(); G2.leave();
+  const closed = !chip.classList.contains('on') && !row.classList.contains('on') &&
+    !logEl.classList.contains('on') && Multiplayer.chatLog.length === 0 &&
+    G1.chatLog.length === 0;
+  if (!(opened && clean && bubbles && rows && silent && cut && safe && bounded && entered &&
+    escapeDrops && fromBar && focused && clicked && translated && closed)) throw new Error(
+    'opened=' + opened + ' clean=' + JSON.stringify(sent) + ' bubbles=' + bubbles +
+    ' rows=' + rows + ' silent=' + silent + ' cut=' + cut + ' safe=' + safe +
+    ' bounded=' + bounded + ' enter=' + entered + ' esc=' + escapeDrops + ' bar=' + fromBar +
+    ' focus=' + focused + ' click=' + clicked + ' i18n=' + translated + ' closed=' + closed +
+    ' labels=' + JSON.stringify(labels));
+  'PASS hostLine=' + JSON.stringify(sent) + ' bubbles=2 log=' + MP_CHAT_LOG +
+    ' capped=' + MP_CHAT_MAX + ' send=[' + keys.map(c => labels[c].send).join('/') + ']' +
+    ' ph=[' + keys.map(c => labels[c].ph).join('/') + ']';
+`));
 
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));

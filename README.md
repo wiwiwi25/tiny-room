@@ -18,6 +18,29 @@ Everything is peer-to-peer: PeerJS is used only for the handshake (three public
 STUN servers, no TURN, no server of ours), and the host relays for guests.
 Furniture edits, the roommate's reactions, emotes and chat all travel the wire.
 
+### Chat (free text, both directions)
+
+Both sides get the same composer: the **MULTIPLAYER** popover carries one under
+the roster (with the recent-chat log below it), the visitor bar carries another,
+and a **CHAT** chip appears in the footer while a room is open. Press **Enter**
+in the room to jump into the field (never while you are typing somewhere else),
+**Enter** again to send, **Escape** to drop the draft. Lines are `maxlength="80"`,
+flattened (control characters and runs of whitespace) and escaped before they
+reach any `innerHTML`, and the last fifteen stay in the popover log with the
+sender's name.
+
+Each line travels as `{ t: 'chat', from, id, name, mid, text }`. A guest's
+message goes guest → host → every other guest *and* the host's own screen; the
+host's goes straight to everybody. The sender never receives its own packet back
+(the host relays with `exceptSid`) and `mid` makes a line that arrives twice
+across a reconnect log once.
+
+On screen it is a floating speech bubble over the speaker's avatar for five
+seconds (`AudioEngine.playPop()` on the way in), rendered by `ChatBubble`: the
+text is wrapped into at most four 24-column rows and each row is rasterised by
+`PixelText`, so plain ASCII stays crisp 3x5 pixels while Spanish accents, `ñ`,
+`ü`, `ç` and Chinese fall back to a real canvas font instead of `?` boxes.
+
 **If a friend cannot connect**, a strict ad/tracker blocker (Brave Shields,
 uBlock, Safari Lockdown) will block the WebRTC signalling on `*.github.io`.
 Allow the domain for that tab and rejoin, or try a different network — a
@@ -49,6 +72,7 @@ with a sound that matches their material (ceramic, soft, metal, wood).
 | Wheel / drag | zoom, pan |
 | Click | select or place, click bare floor to walk (in a room) |
 | WASD / arrows | walk your avatar |
+| Enter | chat with the room (Enter sends, Esc drops the draft) |
 | R / E | rotate, toggle state |
 | 1–4 | decorate, chaos, observe, photo mode |
 | Space | pause |
@@ -122,7 +146,7 @@ the drop because the seat under the cursor was taken.
 
 ## Tests
 
-`.smoke.js` runs the game script inside a stubbed DOM with 77 assertions
+`.smoke.js` runs the game script inside a stubbed DOM with 79 assertions
 covering the renderer, the roommate's mind, the poke ladder and her hiss
 lock, per-player grudges, the mood-driven soundtrack, the material foley,
 the four-language UI (every key translated, a live switch that repaints the
@@ -131,7 +155,11 @@ single-row footer), the multi-tile welding of the dining table, the painter
 order that keeps a welded prop in front of its counter/credenza, prop-vs-
 roommate click priority, dropping a prop on the counter, the sofa and the
 dining table, the always-clickable footer, the save system, the NPC
-interaction menu and multiplayer protocol (over an in-process loopback broker
+interaction menu, free-text chat in both directions (a guest's line bubbling
+and logging on the host and the other guest, the host's line reaching every
+guest, empty/over-long/markup lines sanitized, the fifteen-line log, Enter and
+Escape and SEND, the CHAT chip and the translated composer labels in
+en/es/fr/zh) and multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 
 ```
