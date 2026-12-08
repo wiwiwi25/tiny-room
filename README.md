@@ -65,6 +65,41 @@ The music is procedural and follows the room — *chill*, *night*, *tense* and
 seconds before it swaps, so a single poke does not jar the loop. Objects land
 with a sound that matches their material (ceramic, soft, metal, wood).
 
+## The record player
+
+The turntable is furniture you can flip (select it, press **E**), and it is
+also a second, louder little band. Three records live in `AudioEngine.VINYL_TRACKS`:
+
+| Record | Tempo | Key | Style |
+|---|---|---|---|
+| About You | 84 | Db major | `dreamy` — detuned saw pad, swelling chords, vibrato lead |
+| To the Bone | 92 | G minor | `rhodes` — sine + tine felt piano, short attack |
+| Robbers | 104 | A major | `shimmer` — triangle + octave sine, bright arpeggio |
+
+Nothing is sampled: each track is a lead sheet written in note names
+(`chords[]`, `bass[]`, `lead[] = [[step, note, steps], …]`, eight eighth-notes
+to the bar, 32 steps to the loop) and `AudioEngine.noteHz()` resolves the names
+to Hz once per sheet. Dropping the needle always advances the crate
+(`about-you → to-the-bone → robbers → about-you`), so two turns in a row are
+never the same song; `setVinyl(true, { trackIndex })` pins one record, which is
+what a network packet does.
+
+The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpass)
+→ master` — so the room's mood filter never muffles it. While it spins the
+ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record sits at
+2.4× the room, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out),
+and a looped noise buffer adds surface crackle at 2% of the mix. A cream
+"Now playing: …" card floats above the credenza with three bars that bounce on
+the sequencer's own step; it is world-space, so it follows the turntable through
+moves and rotations, and it vanishes when the needle lifts.
+
+The furniture is the single source of truth: `AudioEngine.syncVinyl()` makes the
+`recordPlayer`'s `state` start or stop the deck, so the player, the roommate's
+own *vinyl* activity and a saved layout all agree. In a shared room the needle
+travels too — `room_snapshot` carries `vinyl: { on, index }` for a late joiner
+and a `vinyl` packet follows every needle drop, applied with
+`setVinyl(on, { remote: true })` so a guest only echoes what the host chose.
+
 ## Controls
 
 | | |
@@ -159,7 +194,13 @@ interaction menu, free-text chat in both directions (a guest's line bubbling
 and logging on the host and the other guest, the host's line reaching every
 guest, empty/over-long/markup lines sanitized, the fifteen-line log, Enter and
 Escape and SEND, the CHAT chip and the translated composer labels in
-en/es/fr/zh) and multiplayer protocol (over an in-process loopback broker
+en/es/fr/zh), the record player (three needle drops walking the crate, every
+lead sheet resolving to real Hz, the pins a network packet uses, its own
+low-pass bus with the room ducking to ~0.15 and coming back, crackle in and
+out, a full 32-step loop of all three songs against a stub `AudioContext`,
+the deck following the furniture, the packet keeping the crate index, the
+card tracking the turntable in four languages and muting never throwing) and
+multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 
 ```

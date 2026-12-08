@@ -1782,6 +1782,38 @@ Object.assign(I18N_TEXT.zh, {
   'toast.noCodes': '这台设备的房间码用完了。',
   'npc.friends': '看啊 — 已经有朋友了。'
 });
+/* ---- the record player -------------------------------------------------
+   The floating "Now playing" card above the credenza, the toast that fires
+   on every needle drop, and the three things she says when a record she
+   likes comes on. Same keys in all four languages. */
+Object.assign(I18N_TEXT.en, {
+  'vinyl.nowPlaying': 'Now playing',
+  'vinyl.off': 'The record player is off.',
+  'toast.vinyl': 'Now playing: {song}',
+  'barks.vinylLove': ['Oh, I love this track.', 'Turn it up. Just a little.',
+    'This one always gets me.']
+});
+Object.assign(I18N_TEXT.es, {
+  'vinyl.nowPlaying': 'Sonando ahora',
+  'vinyl.off': 'El tocadiscos está apagado.',
+  'toast.vinyl': 'Suena ahora: {song}',
+  'barks.vinylLove': ['Ay, me encanta esta canción.', 'Súbelo. Solo un poco.',
+    'Esta siempre me llega.']
+});
+Object.assign(I18N_TEXT.fr, {
+  'vinyl.nowPlaying': 'En lecture',
+  'vinyl.off': 'La platine est éteinte.',
+  'toast.vinyl': 'En lecture : {song}',
+  'barks.vinylLove': ['Oh, j’adore ce morceau.', 'Monte un peu le son.',
+    'Celui-là me touche toujours.']
+});
+Object.assign(I18N_TEXT.zh, {
+  'vinyl.nowPlaying': '正在播放',
+  'vinyl.off': '唱片机已关闭。',
+  'toast.vinyl': '正在播放：{song}',
+  'barks.vinylLove': ['哦，我很喜欢这首。', '声音再大一点点。',
+    '这首总能打动我。']
+});
 
 /* ---- the cursor hijack: at maximum anger she takes the mouse away ----
    Pools of lines for the three rungs of the ladder, the taunt a blocked
@@ -3687,6 +3719,8 @@ const LightingEngine = {
    ===================================================================== */
 const AudioEngine = {
   ctx: null, master: null, sfxBus: null, musBus: null, noiseBuf: null,
+  /* the record player owns a second chain of its own (see startVinyl) */
+  vinylBus: null, vinylFilter: null, vinylCrackle: null,
   enabled: true, unlocked: false, musicOn: true,
   bpm: 72,
   step: 0, nextNoteTime: 0, timer: null,
@@ -3698,6 +3732,25 @@ const AudioEngine = {
     { root: 98.0, tones: [246.94, 293.66, 349.23, 415.3] }    /* G B F G#  */
   ],
   scale: [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
+  /* ---- the record player ----------------------------------------------
+     A second, deliberately louder little band lives on its own bus next to
+     the room loop: while a record spins the ambient soundtrack steps back
+     (AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15) and the vinyl steps forward
+     (VINYL_LEVEL = 2.4× the room), so the melody is unmistakable from the
+     first second. Both moves are one linear ramp, so nothing ever clicks,
+     and the room comes back up over VINYL_RESTORE when the needle lifts.
+     VINYL_TRACKS (below the engine) is the crate; every fresh drop of the
+     needle advances it 0 → 1 → 2 → 0.                                    */
+  AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
+  VINYL_LEVEL: 2.4,           /* the record's master, 2.4× the room loop   */
+  VINYL_DUCK: 0.18,           /* the room while a record is on (× ambient) */
+  VINYL_RAMP: 0.4,            /* s the vinyl fades in, the room steps back */
+  VINYL_RESTORE: 0.8,         /* s the room takes to come back up          */
+  VINYL_CUTOFF: 4200,         /* warm low-pass across the whole record     */
+  VINYL_STEPS: 32,            /* four bars of eighth notes                 */
+  vinylOn: false, vinylIndex: -1, vinylTrack: null,
+  vinylTimer: null, vinylStep: 0, vinylNext: 0,
+  onVinyl: null,              /* set by App.boot: announce the needle drop */
   /* ---- mood machine ---------------------------------------------------
      One low-pass filter sits between the music bus and the master, so a
      scene change is two ramps over MOOD_RAMP instead of a hard cut: the
@@ -3739,6 +3792,16 @@ const AudioEngine = {
     this.musFilter.Q.value = cfg.q;
     this.musBus.connect(this.musFilter);
     this.musFilter.connect(this.master);
+    /* the record player: its own gain, its own warm low-pass, straight into
+       the master — the room loop's mood filter never touches a real record */
+    this.vinylBus = ctx.createGain();
+    this.vinylBus.gain.value = 0.0;
+    this.vinylFilter = ctx.createBiquadFilter();
+    this.vinylFilter.type = 'lowpass';
+    this.vinylFilter.frequency.value = this.VINYL_CUTOFF;
+    this.vinylFilter.Q.value = 0.6;
+    this.vinylBus.connect(this.vinylFilter);
+    this.vinylFilter.connect(this.master);
     /* shared noise buffer for hats / crackle / water */
     const len = Math.floor(ctx.sampleRate * 1.2);
     const nbuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -3757,6 +3820,15 @@ const AudioEngine = {
   setEnabled(on) {
     this.enabled = !!on;
     if (this.master) this.master.gain.value = on ? 0.85 : 0;
+    /* muting silences the record player too, but the needle stays on the
+       record: the surface noise stops with everything else, and unmuting
+       starts the same record again instead of losing it */
+    if (!on) {
+      this.stopVinylTimer();
+      this.stopCrackle();
+    } else if (this.vinylOn && this.unlocked && this.ctx) {
+      this.startVinyl();
+    }
   },
   setMusic(on) {
     this.musicOn = !!on;
@@ -4067,11 +4139,42 @@ const AudioEngine = {
     this.tone(168 * p, 0.09, 'square', 0.05, t, 108 * p);
   },
   /* ---- lo-fi loop ---------------------------------------------------- */
+  /* where the *room* loop ought to sit right now: full level, or stepped
+     back while the record player is the foreground */
+  ambientTarget() { return this.vinylOn ? this.AMBIENT_LEVEL * this.VINYL_DUCK : this.AMBIENT_LEVEL; },
+  /* one linear glide on any bus — 0 is a legal gain and a legal target, so
+     a ramp (never an exponential curve) is the only safe move here */
+  rampBus(bus, value, secs) {
+    const ctx = this.ctx;
+    if (!bus || !bus.gain || !ctx) return false;
+    const t = ctx.currentTime;
+    const dur = (secs === undefined ? this.VINYL_RAMP : secs) || 0.01;
+    try {
+      const g = bus.gain;
+      g.cancelScheduledValues(t);
+      const now = (typeof g.value === 'number' && isFinite(g.value)) ? g.value : value;
+      g.setValueAtTime(now, t);
+      g.linearRampToValueAtTime(value, t + dur);
+      return true;
+    } catch (e) {
+      try { bus.gain.value = value; } catch (e2) { /* a stub bus is fine */ }
+    }
+    return false;
+  },
+  /* rebalance the whole mix in one call: room back, record forward */
+  applyVinylMix() {
+    const ambient = this.ambientTarget();
+    const vinyl = this.vinylOn ? this.VINYL_LEVEL : 0;
+    const dur = this.vinylOn ? this.VINYL_RAMP : this.VINYL_RESTORE;
+    if (this.musBus) this.rampBus(this.musBus, this.musicOn ? ambient : 0, dur);
+    if (this.vinylBus) this.rampBus(this.vinylBus, vinyl, dur);
+    return { ambient: ambient, vinyl: vinyl, secs: dur };
+  },
   startMusic() {
     const ctx = this.init();
     if (!ctx || !this.musicOn) return;
     this.musBus.gain.cancelScheduledValues(ctx.currentTime);
-    this.musBus.gain.setTargetAtTime(0.85, ctx.currentTime, 1.5);
+    this.musBus.gain.setTargetAtTime(this.ambientTarget(), ctx.currentTime, 1.5);
     if (this.timer) return;
     this.nextNoteTime = ctx.currentTime + 0.12;
     this.step = 0;
@@ -4171,6 +4274,368 @@ const AudioEngine = {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(lp); lp.connect(g); g.connect(this.musBus);
     o.start(t); o.stop(t + dur + 0.1);
+  },
+
+  /* =====================================================================
+     THE RECORD PLAYER
+     Every song is a lead sheet written in note names, not raw Hz: the crate
+     (VINYL_TRACKS, below the engine) holds the chords, the bassline and the
+     hook, and this little sequencer sounds them on the vinyl bus. One
+     interval per record, exactly like the room loop, but a different tempo,
+     timbre and mix for each of the three songs.
+     ===================================================================== */
+  NOTE_OFFSETS: { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 },
+  /* "A4" / "C#5" / "Bb3" -> Hz, rounded to a cent (0 for anything unparsable) */
+  noteHz(name) {
+    const raw = String(name === undefined || name === null ? '' : name).trim();
+    const m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(raw);
+    if (!m) return 0;
+    let semi = this.NOTE_OFFSETS[m[1].toUpperCase()];
+    if (semi === undefined) return 0;
+    if (m[2] === '#') semi += 1;
+    else if (m[2] === 'b') semi -= 1;
+    const midi = (parseInt(m[3], 10) + 1) * 12 + semi;
+    return Math.round(440 * Math.pow(2, (midi - 69) / 12) * 100) / 100;
+  },
+  /* names in, numbers out — once per track, cached on the sheet itself */
+  resolveTrack(tr) {
+    if (!tr) return null;
+    if (tr.__hz) return tr.__hz;
+    tr.__hz = {
+      id: tr.id, bpm: tr.bpm > 0 ? tr.bpm : 96, style: tr.style || 'dreamy',
+      chords: (tr.chords || []).map(c => ({
+        name: c.name || '',
+        root: this.noteHz(c.root),
+        tones: (c.tones || []).map(n => this.noteHz(n)).filter(f => f > 0)
+      })),
+      bass: (tr.bass || []).map(n => this.noteHz(n)),
+      lead: (tr.lead || []).map(n => [n[0] | 0, this.noteHz(n[1]), n[2] > 0 ? (n[2] | 0) : 2])
+    };
+    return tr.__hz;
+  },
+  vinylCrate() { return (this.VINYL_TRACKS || []).length; },
+  vinylTrackAt(i) {
+    const n = this.vinylCrate();
+    if (!n) return null;
+    return this.VINYL_TRACKS[Math.abs(i | 0) % n];
+  },
+  /* the crate as the room (and the wire) sees it */
+  vinylSnapshot() {
+    const n = this.vinylCrate() || 1;
+    const index = this.vinylIndex < 0 ? 0 : (this.vinylIndex | 0) % n;
+    const tr = this.vinylTrack || this.vinylTrackAt(index);
+    return {
+      on: !!this.vinylOn, index: index,
+      id: tr ? tr.id : '', label: tr ? tr.label : '',
+      title: tr ? tr.title : '', artist: tr ? tr.artist : ''
+    };
+  },
+  /* the two lines the badge above the credenza paints */
+  vinylNowPlaying() {
+    const tr = this.vinylTrack;
+    if (!tr) return { head: '', title: '' };
+    const head = (typeof I18N !== 'undefined' && I18N.t) ? I18N.t('vinyl.nowPlaying') : 'Now playing';
+    return { head: head, title: tr.label || tr.title || '' };
+  },
+  /* on/off for the deck. A *fresh* needle drop always advances the crate
+     (0 → 1 → 2 → 0), so three turns in a row are three different songs.
+     opts.trackIndex pins a song — that is what the network hands us — and
+     opts.remote marks a packet, which must never be announced back out. */
+  setVinyl(on, opts) {
+    const o = opts || {};
+    const n = this.vinylCrate();
+    if (!n) return false;
+    if (!on) {
+      if (!this.vinylOn) return false;
+      this.vinylOn = false;
+      this.stopVinyl();
+      this.applyVinylMix();
+      this.announceVinyl(o);
+      return true;
+    }
+    const pinned = (typeof o.trackIndex === 'number' && isFinite(o.trackIndex));
+    const index = pinned ? (Math.abs(o.trackIndex | 0) % n)
+      : this.vinylOn ? (this.vinylIndex < 0 ? 0 : this.vinylIndex % n)
+        : (this.vinylIndex + 1 + n) % n;
+    const tr = this.vinylTrackAt(index);
+    if (!tr) return false;
+    /* already spinning this exact record: nothing to do, and no rewind */
+    if (this.vinylOn && tr === this.vinylTrack) return false;
+    this.vinylIndex = index;
+    this.vinylTrack = tr;
+    this.vinylOn = true;
+    this.startVinyl();
+    this.applyVinylMix();
+    this.announceVinyl(o);
+    return true;
+  },
+  /* tell the room (Multiplayer) and her (NPCAgent) — never for a packet */
+  announceVinyl(o) {
+    if (o && o.remote) return false;
+    if (typeof this.onVinyl === 'function') {
+      try { this.onVinyl(this.vinylSnapshot()); } catch (e) { /* never break the mix */ }
+    }
+    return true;
+  },
+  /* ---- needle, crackle, clock, furniture ----------------------------- */
+  startVinyl() {
+    this.vinylStep = 0;
+    this.stopVinylTimer();
+    const ctx = this.init();
+    if (!ctx) return false;
+    this.rampBus(this.vinylBus, this.VINYL_LEVEL, this.VINYL_RAMP);
+    this.startCrackle(ctx);
+    this.vinylNext = ctx.currentTime + 0.08;
+    this.vinylTimer = setInterval(() => this.scheduleVinyl(), 90);
+    return true;
+  },
+  stopVinyl() {
+    this.stopVinylTimer();
+    this.rampBus(this.vinylBus, 0, this.VINYL_RAMP * 2);
+    this.stopCrackle();
+    return true;
+  },
+  stopVinylTimer() {
+    if (this.vinylTimer) { clearInterval(this.vinylTimer); this.vinylTimer = null; }
+    return true;
+  },
+  /* the needle lands: surface noise under the whole song, at 2% of the record */
+  startCrackle(ctx) {
+    this.stopCrackle();
+    if (!ctx || !this.noiseBuf || !this.vinylBus) return false;
+    if (typeof ctx.createBufferSource !== 'function') return false;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 1400;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 6200;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.02, t + 0.35);
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.vinylBus);
+    src.start(t);
+    this.vinylCrackle = { src: src, gain: g };
+    return true;
+  },
+  stopCrackle() {
+    const c = this.vinylCrackle;
+    this.vinylCrackle = null;
+    if (!c || !this.ctx) return false;
+    const t = this.ctx.currentTime;
+    try {
+      const g = c.gain.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0.0001, t + 0.25);
+      c.src.stop(t + 0.3);
+    } catch (e) { /* a stub context has no timers to stop */ }
+    return true;
+  },
+  /* the clock: 90ms lookahead, exactly like the room loop */
+  scheduleVinyl() {
+    const ctx = this.ctx;
+    if (!ctx || !this.vinylOn || !this.enabled) return false;
+    if (ctx.state === 'suspended') return false;
+    if (typeof ctx.createOscillator !== 'function') return false;
+    const tr = this.resolveTrack(this.vinylTrack);
+    if (!tr) return false;
+    const spb = 60 / (tr.bpm || 96) / 2;
+    let guard = 0;
+    while (this.vinylNext < ctx.currentTime + 0.5 && guard++ < 48) {
+      this.vinylStepAt(this.vinylStep, this.vinylNext, spb);
+      this.vinylStep = (this.vinylStep + 1) % this.VINYL_STEPS;
+      this.vinylNext += spb;
+    }
+    return true;
+  },
+  /* whatever turns the platter on — the player, the roommate, a friend — the
+     deck follows the furniture, so there is exactly one source of truth */
+  syncVinyl(world) {
+    const w = world || (typeof GridWorld !== 'undefined' ? GridWorld : null);
+    if (!w || !w.findAll) return false;
+    const player = w.findAll('recordPlayer')[0];
+    const spinning = !!(player && !player.hidden && (player.state | 0) === 1);
+    if (spinning === this.vinylOn) return false;
+    return this.setVinyl(spinning);
+  },
+  /* ---- one step of whichever record is on the platter -----------------
+     Step 0 is the downbeat of bar 1; eight eighth-notes to the bar, four
+     bars to a verse (VINYL_STEPS). The chord sheet repeats, the hook plays
+     where the sheet says, and the style of the record picks the voices. */
+  vinylStepAt(s, t, spb) {
+    if (!this.enabled) return false;
+    const tr = this.resolveTrack(this.vinylTrack);
+    if (!tr || !tr.chords.length) return false;
+    const style = tr.style;
+    const bars = tr.chords.length;
+    const bar = Math.floor(s / 8) % bars;
+    const inBar = s % 8;
+    const chord = tr.chords[bar];
+    /* the chord re-states at the top of every bar — and halfway through it
+       on a record that wants a swell (the lush dreamy one does) */
+    if (inBar === 0 || (tr.swell && inBar === 4)) {
+      const dur = spb * (inBar === 0 ? 8 : 4);
+      for (const f of chord.tones) this.vinylPad(f, dur, t, tr.pad, style);
+    }
+    /* bass: one written note per bar, played at the steps the sheet asks for */
+    const root = tr.bass[bar] || chord.root;
+    const steps = tr.bassSteps || [0, 4];
+    if (root > 0 && steps.indexOf(inBar) >= 0) {
+      this.vinylBass(root, spb * (tr.bassHold || 3), t, tr.bassPeak || 0.085);
+    }
+    /* drums: a kick on the pulse, a hat between, a snap on the backbeat */
+    if (tr.kick && (inBar === 0 || inBar === 4)) this.vinylDrum('kick', t, tr.kick);
+    if (tr.snare && inBar === 4) this.vinylDrum('snare', t, tr.snare);
+    if (tr.hat && inBar % 2 === 1) this.vinylDrum('hat', t, tr.hat);
+    if (tr.pulse && inBar % 2 === 0) this.vinylDrum('tick', t, tr.pulse);
+    /* a shimmering arpeggio, up and back down the chord, an octave bright */
+    if (tr.arp) {
+      const n = chord.tones.length;
+      const idx = (inBar + bar) % (n * 2);
+      const up = idx < n;
+      const f = chord.tones[up ? idx : (n * 2 - 1 - idx)] * (up ? 2 : 1);
+      this.vinylPluck(f, spb * 2.2, t, tr.arpPeak || 0.032);
+    }
+    /* the hook: [step, note, steps] rows from the sheet */
+    for (const row of tr.lead) {
+      if (row[0] !== s || !(row[1] > 0)) continue;
+      this.vinylLead(row[1], spb * (row[2] || 2), t, tr.leadPeak || 0.05, style);
+    }
+    return true;
+  },
+  /* the drum kit is one sine thump and three noise bursts, all on the record */
+  vinylDrum(kind, t, peak) {
+    if (!(peak > 0)) return false;
+    if (kind === 'kick') this.tone(58, 0.18, 'sine', peak, t, 44, this.vinylBus);
+    else if (kind === 'hat') this.noise(0.035, peak, t, 7600, 0, this.vinylBus);
+    else if (kind === 'tick') this.noise(0.03, peak, t, 3200, 0, this.vinylBus);
+    else if (kind === 'snare') this.noise(0.1, peak, t, 1500, 0, this.vinylBus);
+    return true;
+  },
+  /* ---- the voices ------------------------------------------------------
+     Three palettes, one per record: a detuned dreamy saw pad, a Rhodes-ish
+     sine+tine, and a bright triangle shimmer. Each voice is written once and
+     styled by the track, so a new song in the crate is data, not code.   */
+  vinylPad(freq, dur, t, peak, style) {
+    const ctx = this.ctx;
+    if (!ctx || !(freq > 0)) return false;
+    const dreamy = style === 'dreamy';
+    const rhodes = style === 'rhodes';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(dreamy ? 1500 : rhodes ? 2100 : 3200, t);
+    lp.frequency.linearRampToValueAtTime(dreamy ? 2400 : rhodes ? 3000 : 5200, t + dur * 0.4);
+    lp.frequency.linearRampToValueAtTime(rhodes ? 800 : 1400, t + dur);
+    const g = ctx.createGain();
+    const amp = (peak > 0 ? peak : 0.022);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + (dreamy ? 0.26 : rhodes ? 0.015 : 0.07));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const voices = dreamy
+      ? [{ type: 'sawtooth', detune: -8, mult: 1, gain: 0.5 }, { type: 'sawtooth', detune: 8, mult: 1, gain: 0.5 }]
+      : rhodes
+        ? [{ type: 'sine', detune: 0, mult: 1, gain: 1 }, { type: 'sine', detune: 3, mult: 2, gain: 0.22 }]
+        : [{ type: 'triangle', detune: -3, mult: 1, gain: 0.8 }, { type: 'sine', detune: 5, mult: 2, gain: 0.2 }];
+    for (const v of voices) {
+      const o = ctx.createOscillator();
+      const vg = ctx.createGain();
+      vg.gain.value = v.gain;
+      o.type = v.type;
+      o.frequency.value = freq * v.mult;
+      try { o.detune.value = v.detune; } catch (e) { /* older context */ }
+      o.connect(vg); vg.connect(lp);
+      o.start(t); o.stop(t + dur + 0.08);
+    }
+    lp.connect(g); g.connect(this.vinylBus);
+    return true;
+  },
+  vinylBass(freq, dur, t, peak) {
+    const ctx = this.ctx;
+    if (!ctx || !(freq > 0)) return false;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, t);
+    lp.frequency.linearRampToValueAtTime(300, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak > 0 ? peak : 0.085, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const sub = ctx.createOscillator();
+    sub.type = 'sine'; sub.frequency.value = freq;
+    const body = ctx.createOscillator();
+    body.type = 'triangle'; body.frequency.value = freq;
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.value = 0.35;
+    sub.connect(lp); body.connect(bodyGain); bodyGain.connect(lp);
+    lp.connect(g); g.connect(this.vinylBus);
+    sub.start(t); sub.stop(t + dur + 0.08);
+    body.start(t); body.stop(t + dur + 0.08);
+    return true;
+  },
+  vinylLead(freq, dur, t, peak, style) {
+    const ctx = this.ctx;
+    if (!ctx || !(freq > 0)) return false;
+    const warm = style === 'dreamy';
+    const bright = style === 'shimmer';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(bright ? 4600 : warm ? 3400 : 2600, t);
+    lp.frequency.exponentialRampToValueAtTime(bright ? 2200 : 1500, t + dur);
+    const g = ctx.createGain();
+    const amp = peak > 0 ? peak : 0.05;
+    const attack = warm ? 0.07 : bright ? 0.012 : 0.02;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const oscs = bright
+      ? [{ type: 'sawtooth', mult: 1, detune: 0, gain: 0.75 }, { type: 'sine', mult: 2, detune: 4, gain: 0.3 }]
+      : warm
+        ? [{ type: 'triangle', mult: 1, detune: -5, gain: 0.85 }, { type: 'sine', mult: 1, detune: 7, gain: 0.45 }]
+        : [{ type: 'triangle', mult: 1, detune: 0, gain: 0.9 }, { type: 'sine', mult: 2, detune: 2, gain: 0.18 }];
+    /* a singer's vibrato: one LFO shared by every partial of the note */
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(warm ? 5.4 : bright ? 6.2 : 4.8, t);
+    lfoGain.gain.setValueAtTime(0, t);
+    lfoGain.gain.linearRampToValueAtTime(warm ? 9 : bright ? 7 : 3, t + Math.min(0.4, dur * 0.5));
+    lfo.connect(lfoGain);
+    for (const v of oscs) {
+      const o = ctx.createOscillator();
+      const vg = ctx.createGain();
+      vg.gain.value = v.gain;
+      o.type = v.type;
+      o.frequency.value = freq * v.mult;
+      try { o.detune.value = v.detune; } catch (e) { /* older context */ }
+      try { lfoGain.connect(o.detune); } catch (e) { /* no detune on this context */ }
+      o.connect(vg); vg.connect(lp);
+      o.start(t); o.stop(t + dur + 0.08);
+    }
+    lfo.start(t); lfo.stop(t + dur + 0.1);
+    lp.connect(g); g.connect(this.vinylBus);
+    return true;
+  },
+  /* the arpeggio voice: bright, short, octave-up, gone before the next one */
+  vinylPluck(freq, dur, t, peak) {
+    const ctx = this.ctx;
+    if (!ctx || !(freq > 0)) return false;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const lp = ctx.createBiquadFilter();
+    o.type = 'triangle';
+    o.frequency.value = freq;
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(6200, t);
+    lp.frequency.exponentialRampToValueAtTime(1100, t + dur * 0.85);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak > 0 ? peak : 0.032, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(this.vinylBus);
+    o.start(t); o.stop(t + dur + 0.06);
+    return true;
   }
 };
 /* Three progressions, one per mood family. Keys are the `prog` field of
@@ -4193,6 +4658,83 @@ AudioEngine.CHORDS = {
     { root: 123.47, tones: [246.94, 293.66, 349.23, 415.3] }   /* Bm7b5 */
   ]
 };
+/* =====================================================================
+   7c. THE CRATE — three records for the turntable
+   Each entry is a lead sheet, not audio: eight eighth-notes to a bar, four
+   bars to the loop (AudioEngine.VINYL_STEPS = 32), chord symbols spelled in
+   note names so the engine can resolve them to Hz itself (see
+   AudioEngine.noteHz). `lead` rows are [step, note, lengthInSteps], `bass`
+   is one note per bar, and `style` picks which of the three voice palettes
+   the pad / lead use:
+     dreamy  — two detuned saws, slow swell, warm vibrato   ("About You")
+     rhodes  — sine + tine, short attack, felt piano         ("To the Bone")
+     shimmer — triangle + octave sine, bright and airy       ("Robbers")
+   Dropping the needle cycles the crate 0 → 1 → 2 → 0, so the player never
+   hears the same song twice in a row.
+   ===================================================================== */
+AudioEngine.VINYL_TRACKS = [
+  {
+    id: 'about-you', label: 'About You', title: 'About You', artist: 'the room',
+    bpm: 84, key: 'Db major', style: 'dreamy', swell: true, arp: true,
+    chords: [
+      { name: 'Dbmaj7', root: 'Db3', tones: ['Db4', 'F4', 'Ab4', 'C5'] },
+      { name: 'Bbm7', root: 'Bb2', tones: ['Bb3', 'Db4', 'F4', 'Ab4'] },
+      { name: 'Gbmaj7', root: 'Gb2', tones: ['Gb3', 'Bb3', 'Db4', 'F4'] },
+      { name: 'Ab7sus', root: 'Ab2', tones: ['Ab3', 'Db4', 'Eb4', 'Gb4'] }
+    ],
+    bass: ['Db2', 'Bb1', 'Gb2', 'Ab2'],
+    bassSteps: [0, 3, 4, 6], bassHold: 2, bassPeak: 0.09,
+    lead: [
+      [0, 'F4', 3], [3, 'Ab4', 2], [5, 'C5', 3],
+      [8, 'Bb4', 2], [10, 'Ab4', 2], [12, 'F4', 4],
+      [16, 'Gb4', 3], [19, 'Db4', 2], [21, 'F4', 3],
+      [24, 'Ab4', 4], [28, 'Gb4', 2], [30, 'Eb4', 2]
+    ],
+    pad: 0.02, leadPeak: 0.055, arpPeak: 0.026,
+    kick: 0.3, snare: 0.05, hat: 0.022, pulse: 0
+  },
+  {
+    id: 'to-the-bone', label: 'To the Bone', title: 'To the Bone', artist: 'the room',
+    bpm: 92, key: 'G minor', style: 'rhodes', swell: false, arp: false,
+    chords: [
+      { name: 'Gm7', root: 'G2', tones: ['G3', 'Bb3', 'D4', 'F4'] },
+      { name: 'Ebmaj7', root: 'Eb2', tones: ['Eb3', 'G3', 'Bb3', 'D4'] },
+      { name: 'Cm7', root: 'C2', tones: ['C3', 'Eb3', 'G3', 'Bb3'] },
+      { name: 'D7', root: 'D2', tones: ['D3', 'F#3', 'A3', 'C4'] }
+    ],
+    bass: ['G2', 'Eb2', 'C2', 'D2'],
+    bassSteps: [0, 4, 6], bassHold: 3, bassPeak: 0.1,
+    lead: [
+      [2, 'D4', 2], [4, 'F4', 2], [6, 'G4', 2],
+      [8, 'Bb4', 4], [12, 'G4', 2], [14, 'F4', 2],
+      [16, 'Eb4', 2], [18, 'G4', 2], [20, 'Bb4', 4],
+      [24, 'A4', 2], [26, 'F#4', 2], [28, 'D4', 3], [31, 'C4', 1]
+    ],
+    pad: 0.024, leadPeak: 0.05, arpPeak: 0,
+    kick: 0.34, snare: 0.055, hat: 0.03, pulse: 0.02
+  },
+  {
+    id: 'robbers', label: 'Robbers', title: 'Robbers', artist: 'the room',
+    bpm: 104, key: 'A major', style: 'shimmer', swell: false, arp: true,
+    chords: [
+      { name: 'Aadd9', root: 'A2', tones: ['A3', 'C#4', 'E4', 'B4'] },
+      { name: 'C#m7', root: 'C#2', tones: ['C#4', 'E4', 'G#4', 'B4'] },
+      { name: 'Dmaj7', root: 'D2', tones: ['D4', 'F#4', 'A4', 'C#5'] },
+      { name: 'E7', root: 'E2', tones: ['E4', 'G#4', 'B4', 'D5'] }
+    ],
+    bass: ['A2', 'C#2', 'D2', 'E2'],
+    bassSteps: [0, 2, 4, 6], bassHold: 2, bassPeak: 0.085,
+    lead: [
+      [0, 'E5', 2], [2, 'C#5', 2], [4, 'A4', 3], [7, 'B4', 1],
+      [8, 'G#4', 2], [10, 'B4', 2], [12, 'C#5', 4],
+      [16, 'A4', 2], [18, 'D5', 2], [20, 'C#5', 2], [22, 'A4', 2],
+      [24, 'B4', 3], [27, 'G#4', 2], [29, 'E4', 3]
+    ],
+    pad: 0.019, leadPeak: 0.048, arpPeak: 0.03,
+    kick: 0.36, snare: 0.06, hat: 0.028, pulse: 0.03
+  }
+];
+
 /* =====================================================================
    7b. MUSIC DIRECTOR — the soundtrack follows the room
    The sequencer in AudioEngine only knows *how* to sound a mood; this
@@ -5779,6 +6321,12 @@ const InteractionController = {
     }
     o.state = (o.state + 1) % states.length;
     AudioEngine.sfx(d.cat === 'plants' ? 'water' : d.lamp || d.cat === 'light' ? 'click' : 'click');
+    /* the turntable is the one piece of furniture the audio engine listens
+       to: flipping it on drops the needle on the next record in the crate,
+       flipping it off lifts it. setVinyl() advances 0 → 1 → 2 → 0.        */
+    if (o.type === 'recordPlayer' && typeof AudioEngine !== 'undefined' && AudioEngine.setVinyl) {
+      AudioEngine.setVinyl((o.state | 0) === 1);
+    }
     if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.stateNow', { item: this.itemName(o), state: I18N.st(states[o.state]) }), 'good');
     if (typeof Renderer !== 'undefined' && Renderer.sparkle) Renderer.sparkle(o);
     this.register('state', o);
@@ -5794,10 +6342,13 @@ const InteractionController = {
       return this.removeSelected();
     }
     const label = this.itemName(o);
+    const wasDeck = o.type === 'recordPlayer';
     GridWorld.remove(o);
     this.selectedId = null;
     this.ghost.show = false;
     AudioEngine.sfx('thud');
+    /* carrying the turntable out of the room lifts the needle with it */
+    if (wasDeck && typeof AudioEngine !== 'undefined' && AudioEngine.syncVinyl) AudioEngine.syncVinyl();
     if (typeof Toast !== 'undefined') Toast.show(I18N.t('toast.removed', { item: label }), 'bad');
     this.register('remove', o);
     return true;
@@ -6220,6 +6771,80 @@ const Renderer = {
       this.drawChatBubble(ctx, v.bubble, wp.x, ty);
     }
   },
+  /* ---- the record player's "Now playing" card --------------------------
+     While the platter spins, a small cream card floats above the credenza
+     with the localized head ("Now playing" / "Sonando ahora" / 正在播放) and
+     the title of the record on it, plus three bars that bounce on the
+     sequencer's own step so the card visibly breathes with the beat. The
+     card is world-space (drawn inside the camera transform) so it tracks
+     the player through moves, rotations and zoom, and it disappears the
+     moment the needle lifts.                                              */
+  vinylAnchor() {
+    if (typeof GridWorld === 'undefined' || !GridWorld.objects) return null;
+    let player = null;
+    for (const o of GridWorld.objects) {
+      if (o.type === 'recordPlayer' && !o.hidden) { player = o; break; }
+    }
+    if (!player) return null;
+    const fp = GridWorld.footprint(player);
+    const parent = player.on ? GridWorld.get(player.on) : null;
+    const z = (parent ? GridWorld.surfaceH(parent) : 0) + (GridWorld.def(player).h || 14) + 16;
+    const wp = IsoEngine.gridToWorld(player.x + fp.w / 2, player.y + fp.h / 2, z);
+    return { player, x: wp.x, y: wp.y };
+  },
+  drawVinylBadge(ctx, t) {
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.vinylOn) return null;
+    const a = this.vinylAnchor();
+    if (!a) return null;
+    const info = AudioEngine.vinylNowPlaying();
+    const title = info.title || '';
+    if (!title) return null;
+    const head = PixelText.get(info.head || 'NOW PLAYING', U32.terraD);
+    const line = PixelText.get(title, U32.ink);
+    /* the highest of the three bouncing bars is the beat indicator */
+    const step = (AudioEngine.vinylStep | 0) % 8;
+    const bars = [0, 1, 2].map(i => 2 + Math.abs(Math.sin((step + i * 2.7) * 0.9)) * 5);
+    const padX = 5, padY = 4, gap = 2, noteW = 7;
+    const w = Math.max(head.w, line.w) + padX * 2 + noteW + 3 + 10;
+    const h = head.h + gap + line.h + padY * 2;
+    const bob = Math.sin(t * 0.0022) * 1.2;
+    const bx = Math.round(a.x - w / 2);
+    const by = Math.round(a.y - h - 6 + bob);
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    /* a stub of card-stock, cream on a walnut edge, with a folded corner */
+    ctx.fillStyle = '#3a2a1c';
+    ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
+    ctx.fillStyle = '#fdf3dd';
+    ctx.fillRect(bx, by, w, h);
+    ctx.fillStyle = 'rgba(109,78,51,0.55)';
+    ctx.fillRect(bx, by + h - 1, w, 1);
+    /* the little tail that ties the card to the turntable */
+    const tip = Math.round(a.x);
+    ctx.fillStyle = '#fdf3dd';
+    ctx.beginPath();
+    ctx.moveTo(tip - 3, by + h - 1);
+    ctx.lineTo(tip + 3, by + h - 1);
+    ctx.lineTo(tip, by + h + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    /* the beat bars, three pixels wide, on the right edge of the card */
+    for (let i = 0; i < bars.length; i++) {
+      const bh = Math.round(bars[i]);
+      ctx.fillStyle = i === 0 ? '#c8745a' : 'rgba(200,116,90,0.62)';
+      ctx.fillRect(bx + w - padX - 9 + i * 3, by + h - padY - bh, 2, bh);
+    }
+    /* a hand-drawn quaver: stem, head, flag — crisp at any zoom */
+    const nx = bx + padX, ny = by + Math.round((h - 9) / 2);
+    ctx.fillStyle = '#c8745a';
+    ctx.fillRect(nx + 2, ny, 1, 7);
+    ctx.fillRect(nx, ny + 6, 3, 3);
+    ctx.fillRect(nx + 3, ny, 2, 1);
+    ctx.drawImage(head.canvas, bx + padX + noteW + 3, by + padY);
+    ctx.drawImage(line.canvas, bx + padX + noteW + 3, by + padY + head.h + gap);
+    return { x: bx, y: by, w, h, title };
+  },
   /* ---- ambience ------------------------------------------------------- */
   drawMotes(ctx, t) {
     ctx.save();
@@ -6364,6 +6989,8 @@ const Renderer = {
       ctx.fillRect(Math.round(c.x) - 1, Math.round(c.y) - 3, 3, 3);
     }
     if (typeof DebugOverlay !== 'undefined' && DebugOverlay.on) this.drawDebug(ctx, t);
+    /* the record player's card sits on top of the room, under the debug grid */
+    this.drawVinylBadge(ctx, t);
   },
   drawDebug(ctx, t) {
     const g = GridWorld.solidGrid();
@@ -7372,6 +7999,37 @@ const App = {
       /* the footer re-wraps with the viewport, so the popovers must follow */
       if (typeof HUD !== 'undefined' && HUD.anchorPanels) HUD.anchorPanels();
     });
+    this.bindVinyl();
+  },
+  /* ---- the record player, as the player experiences it ----------------
+     AudioEngine knows how to sound a song but nothing about the flat: it
+     reports every needle drop here, and this is where the room reacts —
+     the "now playing" toast, an occasional line from her, and the packet
+     that keeps everybody's platter on the same side. */
+  bindVinyl() {
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.setVinyl) return false;
+    AudioEngine.onVinyl = snap => this.onVinylChange(snap);
+    return true;
+  },
+  onVinylChange(snap) {
+    if (!snap) return false;
+    const song = snap.label || snap.title || '';
+    if (snap.on) {
+      if (typeof Toast !== 'undefined' && I18N && I18N.t) {
+        Toast.show(I18N.t('toast.vinyl', { song: song }), 'good', 2800);
+      }
+      /* she has opinions about the crate, but not every single time */
+      if (Math.random() < 0.4 && typeof NPCAgent !== 'undefined' && NPCAgent.say && I18N && I18N.pool) {
+        const line = pickOne(I18N.pool('barks.vinylLove'));
+        if (line) { NPCAgent.say(line, 4.2); NPCAgent.emoteNow('note', 3); }
+      }
+    } else if (typeof Toast !== 'undefined' && I18N && I18N.t) {
+      Toast.show(I18N.t('vinyl.off'), '', 1800);
+    }
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.active && Multiplayer.broadcastVinyl) {
+      Multiplayer.broadcastVinyl(snap);
+    }
+    return true;
   },
   fit() {
     IsoEngine.viewW = Renderer.w;
@@ -7408,6 +8066,11 @@ const App = {
       }
     }, 900);
     Toast.show(I18N.t('toast.welcome'), 'good', 4200);
+    /* a save may already have the platter spinning: drop the needle once the
+       welcome line has had its moment, so the two toasts do not collide */
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.syncVinyl) {
+      setTimeout(() => { try { AudioEngine.syncVinyl(); } catch (e) { /* silent room */ } }, 2600);
+    }
   },
   bindStart() {
     const start = document.getElementById('start');
@@ -7685,6 +8348,8 @@ const Phase2LifeSystem = {
         this.jobTimer=7+rand(7);job.pose='phone';this.say(pickOne(I18N.pool('barks.phone')),5);AudioEngine.tone(660,0.12,'sine',0.08);
       }else if(job.kind==='vinyl'){
         const player=world.findAll('recordPlayer')[0];if(player)player.state=1;
+        /* she flips the deck on: the needle follows the furniture */
+        if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);
         this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);this.say(I18N.t('barks.vinyl'),4.5);AudioEngine.sfx('chime');
       }
     };
@@ -7697,7 +8362,9 @@ const Phase2LifeSystem = {
         if(job.kind==='cook'){n.hunger=clamp((n.hunger||0)+0.04,0,1);const st=world.get(job.target);if(st)st.state=0;MemorySystem.remember('cook',I18N.t('mem.cooked'));}
         if(job.kind==='eat'){n.hunger=clamp((n.hunger||0)-0.58,0,1);MemorySystem.remember('eat',I18N.t('mem.ate'));}
         if(job.kind==='phone'){n.social=clamp((n.social||0)+0.38,0,1);MemorySystem.remember('call',I18N.t('mem.called'));const ph=world.findAll('phone')[0];if(ph)ph.state=0;}
-        if(job.kind==='vinyl'){n.coziness=clamp(n.coziness+0.12,0,1);MemorySystem.remember('music',I18N.t('mem.music'));}
+        if(job.kind==='vinyl'){n.coziness=clamp(n.coziness+0.12,0,1);MemorySystem.remember('music',I18N.t('mem.music'));
+          /* the side ends when she wanders off: needle up, ambient back */const pl=world.findAll('recordPlayer')[0];
+          if(pl){pl.state=0;if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);}}
         this.jobCooldown[job.kind]=SimulationClock.elapsed+(job.kind==='study'?24:job.kind==='phone'?55:70);
         this.job=null;this.pose='idle';this.thinkT=0.5;return;
       }
@@ -9431,6 +10098,7 @@ const Multiplayer = {
       case 'cursor_hijack': this.applyCursorHijack(msg); break;
       case 'scores': this.applyScores(msg); break;
       case 'furn': this.applyFurn(msg); break;
+      case 'vinyl': this.applyVinylState(msg.t === 'vinyl' ? msg : msg.vinyl); break;
       case 'bye':
         /* a guest only ever hears from the host, so the first peer a joiner
            learns about is the host: if that identity says goodbye the room is
@@ -9568,6 +10236,8 @@ const Multiplayer = {
       rel: this.relationshipSnapshot(),
       needs: this.needsSnapshot(),
       scores: this.scoresSnapshot(),
+      /* the platter is part of the flat: a late joiner hears the same song */
+      vinyl: this.vinylState(),
       /* a late joiner walks in while she is still holding somebody's cursor */
       hijack: (typeof CursorHijack !== 'undefined' && CursorHijack.visible())
         ? { targetId: CursorHijack.targetId, duration: CursorHijack.duration || CursorHijack.LADDER[0],
@@ -9611,6 +10281,8 @@ const Multiplayer = {
         }
       }
       this.remoteMood = msg.npcMood ? String(msg.npcMood) : '';
+      /* a late joiner walks in to whatever was already on the platter */
+      if (msg.vinyl) this.applyVinylState(msg.vinyl);
       /* late joiner: inherit who has been poking her */
       if (msg.scores) this.applyScoresSnapshot(msg.scores);
       /* late joiner: she may already be holding somebody's cursor */
@@ -9910,6 +10582,42 @@ const Multiplayer = {
   broadcastFurn(op, o) {
     if (!this.active || !o || this.applyingRemote > 0) return;
     this.send({ t: 'furn', op, o: this.snap(o) });
+  },
+  /* ---- shared record player ------------------------------------------
+     The turntable is furniture everybody can flip, so its song has to
+     travel with it: the host's deck is the truth, a packet carries the
+     crate index, and a guest only echoes what it was told. */
+  vinylState() {
+    if (typeof AudioEngine === 'undefined' || !AudioEngine.vinylSnapshot) return { on: false, index: 0, id: '', song: '' };
+    const s = AudioEngine.vinylSnapshot() || {};
+    const crate = AudioEngine.vinylTrackAt ? AudioEngine.vinylTrackAt(s.index) : null;
+    return {
+      on: !!s.on,
+      index: (s.index | 0),
+      id: String(s.id || (crate && crate.id) || ''),
+      song: String(s.label || (crate && crate.title) || '')
+    };
+  },
+  broadcastVinyl(state) {
+    if (!this.active || this.applyingRemote > 0) return false;
+    const v = state && state.on !== undefined ? state : this.vinylState();
+    this.send({ t: 'vinyl', on: !!v.on, index: (v.index | 0) });
+    return true;
+  },
+  /* a packet never advances the crate: it names the record already on it */
+  applyVinylState(v) {
+    if (!v || typeof AudioEngine === 'undefined' || !AudioEngine.setVinyl) return false;
+    this.applyingRemote++;
+    try {
+      const on = !!(v.on && v.on !== 'off');
+      const index = (typeof v.index === 'number' && Number.isFinite(v.index)) ? (v.index | 0) : 0;
+      AudioEngine.setVinyl(on, { trackIndex: index, remote: true });
+      /* the badge and the needle both read the furniture, so keep it honest */
+      const deck = GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden);
+      if (deck) deck.state = on ? 1 : 0;
+    } catch (e) { /* a malformed packet must never break the room */ }
+    this.applyingRemote--;
+    return true;
   },
   /* she took somebody's cursor: everybody watches her carry it around */
   broadcastCursorHijack(targetId, duration) {

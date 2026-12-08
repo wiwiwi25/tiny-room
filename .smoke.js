@@ -2846,6 +2846,366 @@ test('mp chat: the host reaches every guest, junk is sanitized and labels transl
     ' ph=[' + keys.map(c => labels[c].ph).join('/') + ']';
 `));
 
+/* ---- VINYL: the crate, the notes and the needle ------------------------ */
+test('vinyl: three needle drops walk the crate, every sheet resolves to Hz', () => run(`
+  const was = { on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    enabled: AudioEngine.enabled, hook: AudioEngine.onVinyl };
+  const seen = [];
+  AudioEngine.onVinyl = s => { if (s.on) seen.push(s.id); };
+  AudioEngine.enabled = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  /* three turns of the platter on/off, in the order a player would do them */
+  const t1 = AudioEngine.setVinyl(true);
+  const t2 = AudioEngine.setVinyl(false);
+  const t3 = AudioEngine.setVinyl(true);
+  AudioEngine.setVinyl(false);
+  const t4 = AudioEngine.setVinyl(true);
+  AudioEngine.setVinyl(false);
+  const t5 = AudioEngine.setVinyl(true);
+  /* a second "on" while the same record is already spinning is not a rewind */
+  const again = AudioEngine.setVinyl(true);
+  const indexKept = AudioEngine.vinylSnapshot().index;
+  AudioEngine.setVinyl(false);
+  const cycle = seen.join('>');
+  const ok1 = cycle === 'about-you>to-the-bone>robbers>about-you' && t1 && t2 && t3 && t4 && t5;
+  const noRewind = again === false && indexKept === 0 && seen.length === 4;
+  /* pinning a track (what the network does) never advances the crate */
+  const pinned = [];
+  AudioEngine.onVinyl = s => { if (s.on) pinned.push(s.id); };
+  for (const i of [2, 2, 1, 0]) { AudioEngine.setVinyl(true, { trackIndex: i }); AudioEngine.setVinyl(false); }
+  const pinsOk = pinned.join('>') === 'robbers>robbers>to-the-bone>about-you';
+  /* note names resolve to real frequencies, and every sheet is playable */
+  const hz = AudioEngine.noteHz('A4') === 440 && AudioEngine.noteHz('C#5') === 554.37 &&
+    AudioEngine.noteHz('Bb3') === 233.08 && AudioEngine.noteHz('Db4') === 277.18 &&
+    AudioEngine.noteHz('H9') === 0 && AudioEngine.noteHz('') === 0;
+  const bad = [];
+  for (const tr of AudioEngine.VINYL_TRACKS) {
+    const sheet = AudioEngine.resolveTrack(tr);
+    if (!sheet) { bad.push(tr.id + ':no-resolve'); continue; }
+    const chorded = sheet.chords.every(c => c.root > 0 && c.tones.length >= 3);
+    const low = sheet.bass.every(f => f > 0) && sheet.bass.length === sheet.chords.length;
+    const hook = sheet.lead.length >= 6 && sheet.lead.every(r => r[1] > 0 && r[2] > 0);
+    /* the hook must fit inside one loop, or part of it never sounds */
+    const inLoop = sheet.lead.every(r => r[0] >= 0 && r[0] < AudioEngine.VINYL_STEPS);
+    if (!(chorded && low && hook && inLoop)) bad.push(tr.id + ':' + chorded + low + hook + inLoop);
+  }
+  const n = AudioEngine.vinylCrate();
+  const cache = AudioEngine.resolveTrack(AudioEngine.VINYL_TRACKS[0]) ===
+    AudioEngine.resolveTrack(AudioEngine.VINYL_TRACKS[0]);
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.enabled = was.enabled; AudioEngine.onVinyl = was.hook;
+  const ok = ok1 && noRewind && pinsOk && hz && bad.length === 0 && n === 3 && cache;
+  if (!ok) throw new Error('cycle=' + cycle + ' on=' + ok1 + ' noRewind=' + noRewind +
+    ' pins=' + pinned.join('>') + ' hz=' + hz + ' bad=' + bad.join(',') + ' n=' + n + ' cache=' + cache);
+  'PASS crate=' + n + ' cycle=' + cycle + ' pins=' + pinned.join('>') + ' tracks=ok';
+`));
+
+
+/* ---- VINYL: the mix — a real bus, a real duck, a real restore ---------- */
+test('vinyl: the record gets its own bus, the room ducks and comes back', () => run(`
+  /* a tiny Web Audio stand-in: every node honours the params the engine sets */
+  function fParam(v) {
+    return { value: v,
+      setValueAtTime(x) { this.value = x; return this; },
+      linearRampToValueAtTime(x) { this.value = x; return this; },
+      exponentialRampToValueAtTime(x) { this.value = x; return this; },
+      setTargetAtTime(x) { this.value = x; return this; },
+      cancelScheduledValues() { return this; }, cancelAndHoldAtTime() { return this; } };
+  }
+  function fNode(kind) {
+    const n = { kind, type: '', buffer: null, loop: false, curve: null, oversample: 'none',
+      on: false, startAt: -1, stopAt: -1,
+      connect(t) { n.to = t; return t; }, disconnect() { return n; },
+      start(t) { n.on = true; n.startAt = t || 0; }, stop(t) { n.on = false; n.stopAt = t || 0; } };
+    n.gain = fParam(1); n.frequency = fParam(440); n.detune = fParam(0);
+    n.Q = fParam(1); n.playbackRate = fParam(1); n.pan = fParam(0);
+    return n;
+  }
+  const made = { osc: 0, gain: 0, filter: 0, buf: 0 };
+  function FakeAC() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.destination = fNode('destination');
+    this.createGain = () => { made.gain++; return fNode('gain'); };
+    this.createBiquadFilter = () => { made.filter++; return fNode('filter'); };
+    this.createOscillator = () => { made.osc++; return fNode('osc'); };
+    this.createBufferSource = () => { made.buf++; return fNode('buf'); };
+    this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
+      sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+    this.resume = () => {}; this.suspend = () => {};
+  }
+  const hadAC = window.AudioContext;
+  const was = { ctx: AudioEngine.ctx, enabled: AudioEngine.enabled, unlocked: AudioEngine.unlocked,
+    on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl, timer: AudioEngine.timer, musicOn: AudioEngine.musicOn };
+  window.AudioContext = FakeAC;
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.enabled = true; AudioEngine.unlocked = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  AudioEngine.onVinyl = null;
+  const ctx = AudioEngine.init();
+  /* its own chain: bus -> warm low-pass -> master, never the mood filter */
+  const separate = !!ctx && !!AudioEngine.vinylBus && !!AudioEngine.vinylFilter &&
+    AudioEngine.vinylBus !== AudioEngine.musBus &&
+    AudioEngine.vinylFilter.frequency.value === AudioEngine.VINYL_CUTOFF &&
+    AudioEngine.vinylBus.to === AudioEngine.vinylFilter &&
+    AudioEngine.vinylFilter.to === AudioEngine.master;
+  const quiet = AudioEngine.applyVinylMix();
+  const idleRoom = Math.abs(quiet.ambient - AudioEngine.AMBIENT_LEVEL) < 1e-9 && quiet.vinyl === 0;
+  AudioEngine.setVinyl(true);
+  AudioEngine.stopVinylTimer();            /* no intervals in a harness */
+  const loud = AudioEngine.applyVinylMix();
+  const ducked = Math.abs(loud.ambient - AudioEngine.AMBIENT_LEVEL * AudioEngine.VINYL_DUCK) < 1e-9;
+  const foreground = loud.vinyl === AudioEngine.VINYL_LEVEL &&
+    Math.abs(AudioEngine.musBus.gain.value - loud.ambient) < 1e-6 &&
+    Math.abs(AudioEngine.vinylBus.gain.value - AudioEngine.VINYL_LEVEL) < 1e-6;
+  const crackled = !!AudioEngine.vinylCrackle && !!AudioEngine.vinylCrackle.src;
+  AudioEngine.setVinyl(false);
+  const back = Math.abs(AudioEngine.applyVinylMix().ambient - AudioEngine.AMBIENT_LEVEL) < 1e-9 &&
+    Math.abs(AudioEngine.musBus.gain.value - AudioEngine.AMBIENT_LEVEL) < 1e-6 &&
+    AudioEngine.vinylBus.gain.value === 0 && !AudioEngine.vinylCrackle;
+  /* the furniture is the source of truth: flip it, the deck follows */
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  const deckState = deck ? (deck.state | 0) : -1;
+  let follows = false;
+  if (deck) {
+    deck.state = 1;
+    const started = AudioEngine.syncVinyl();
+    deck.state = 0;
+    const stopped = AudioEngine.syncVinyl();
+    follows = started === true && stopped === true && AudioEngine.vinylOn === false;
+    deck.state = deckState;
+  }
+  /* and the wire: a packet names the record, it never advances the crate */
+  const wire = Multiplayer.applyVinylState({ on: true, index: 2 }) === true &&
+    AudioEngine.vinylTrack && AudioEngine.vinylTrack.id === 'robbers' &&
+    Multiplayer.vinylState().index === 2 && Multiplayer.vinylState().on === true;
+  AudioEngine.setVinyl(false);
+  if (deck) deck.state = deckState;
+  /* put the silent harness back exactly as it was */
+  AudioEngine.stopVinylTimer(); AudioEngine.stopMusic();
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.vinylCrackle = null;
+  AudioEngine.enabled = was.enabled; AudioEngine.unlocked = was.unlocked;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.onVinyl = was.hook; AudioEngine.timer = was.timer;
+  AudioEngine.musicOn = was.musicOn;
+  window.AudioContext = hadAC;
+  const ok = separate && idleRoom && ducked && foreground && crackled && back && follows && wire;
+  if (!ok) throw new Error('separate=' + separate + ' idle=' + idleRoom + ' ducked=' + ducked +
+    ' fg=' + foreground + ' crackle=' + crackled + ' back=' + back + ' follows=' + follows +
+    ' wire=' + wire + ' mix=' + JSON.stringify(loud));
+  'PASS path=vinyl>lp>master cutoff=' + AudioEngine.VINYL_CUTOFF + ' duck=' +
+    AudioEngine.AMBIENT_LEVEL + '->' + (AudioEngine.AMBIENT_LEVEL * AudioEngine.VINYL_DUCK).toFixed(3) +
+    ' foreground=' + AudioEngine.VINYL_LEVEL + 'x wire=index-kept';
+`));
+
+
+/* ---- VINYL: 32 steps of every record, then the same while muted -------- */
+test('vinyl: every record sounds a full loop, and muting it never throws', () => run(`
+  function fParam(v) {
+    return { value: v, setValueAtTime(x) { this.value = x; return this; },
+      linearRampToValueAtTime(x) { this.value = x; return this; },
+      exponentialRampToValueAtTime(x) { this.value = x; return this; },
+      setTargetAtTime(x) { this.value = x; return this; },
+      cancelScheduledValues() { return this; }, cancelAndHoldAtTime() { return this; } };
+  }
+  function fNode(kind) {
+    const n = { kind, type: '', buffer: null, loop: false, on: false, startAt: -1, stopAt: -1,
+      connect(t) { n.to = t; return t; }, disconnect() { return n; },
+      start(t) { n.on = true; n.startAt = t || 0; }, stop(t) { n.on = false; n.stopAt = t || 0; } };
+    n.gain = fParam(1); n.frequency = fParam(440); n.detune = fParam(0);
+    n.Q = fParam(1); n.playbackRate = fParam(1); n.pan = fParam(0);
+    return n;
+  }
+  const made = { osc: 0, gain: 0, filter: 0, buf: 0, started: 0 };
+  function FakeAC() {
+    this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
+    this.destination = fNode('destination');
+    this.createGain = () => { made.gain++; return fNode('gain'); };
+    this.createBiquadFilter = () => { made.filter++; return fNode('filter'); };
+    this.createOscillator = () => {
+      made.osc++;
+      const n = fNode('osc');
+      const real = n.start;
+      n.start = function (t) { made.started++; return real.call(n, t); };
+      return n;
+    };
+    this.createBufferSource = () => { made.buf++; return fNode('buf'); };
+    this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
+      sampleRate: 44100, getChannelData: () => new Float32Array(len) });
+    this.resume = () => {}; this.suspend = () => {};
+  }
+  const hadAC = window.AudioContext;
+  const was = { ctx: AudioEngine.ctx, enabled: AudioEngine.enabled, unlocked: AudioEngine.unlocked,
+    on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl, timer: AudioEngine.timer };
+  window.AudioContext = FakeAC;
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.enabled = true; AudioEngine.unlocked = true;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  AudioEngine.onVinyl = null;
+  AudioEngine.init();
+  const rows = [];
+  let threw = '';
+  try {
+    for (let i = 0; i < AudioEngine.VINYL_TRACKS.length; i++) {
+      AudioEngine.setVinyl(true, { trackIndex: i });
+      AudioEngine.stopVinylTimer();
+      const before = made.osc;
+      const tr = AudioEngine.resolveTrack(AudioEngine.vinylTrack);
+      const spb = 60 / tr.bpm / 2;
+      let steps = 0;
+      for (let s = 0; s < AudioEngine.VINYL_STEPS; s++) {
+        if (AudioEngine.vinylStepAt(s, 0.5 + s * spb, spb)) steps++;
+      }
+      /* every step of a sheet is playable, and the whole loop made sound */
+      rows.push(tr.id + ':' + steps + '/' + made.osc);
+      if (steps !== AudioEngine.VINYL_STEPS || made.osc === before) threw = 'silent:' + tr.id;
+      AudioEngine.setVinyl(false);
+    }
+    /* the clock itself advances the platter without a real timer */
+    AudioEngine.setVinyl(true, { trackIndex: 0 });
+    AudioEngine.stopVinylTimer();
+    AudioEngine.vinylNext = 0;
+    const ticked = AudioEngine.scheduleVinyl() === true && AudioEngine.vinylStep > 0;
+    /* muted: the record neither sounds nor schedules, and never throws */
+    AudioEngine.setEnabled(false);
+    const muted = AudioEngine.vinylStepAt(0, 1, 0.4) === false &&
+      AudioEngine.scheduleVinyl() === false;
+    AudioEngine.setEnabled(true);
+    AudioEngine.stopVinylTimer();
+    if (!ticked) threw = 'clock';
+    if (!muted) threw = 'muted';
+    AudioEngine.setVinyl(false);
+  } catch (e) { threw = String(e && e.message); }
+  AudioEngine.stopVinylTimer(); AudioEngine.stopMusic();
+  AudioEngine.ctx = null; AudioEngine.master = null; AudioEngine.musBus = null;
+  AudioEngine.vinylBus = null; AudioEngine.vinylFilter = null; AudioEngine.noiseBuf = null;
+  AudioEngine.vinylCrackle = null;
+  AudioEngine.enabled = was.enabled; AudioEngine.unlocked = was.unlocked;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.onVinyl = was.hook; AudioEngine.timer = was.timer;
+  window.AudioContext = hadAC;
+  const ok = !threw && made.started >= AudioEngine.VINYL_TRACKS.length * 8;
+  if (!ok) throw new Error('threw=' + threw + ' rows=' + rows.join(',') +
+    ' started=' + made.started + ' nodes=' + JSON.stringify(made));
+  'PASS loops=' + rows.join(' ') + ' voices=' + made.started + ' nodes=' + made.gain +
+    'g ' + made.filter + 'f mutedSafe=true';
+`));
+
+
+/* ---- VINYL: the now-playing card --------------------------------------- */
+test('vinyl: the now-playing card floats over the deck and lifts with the needle', () => run(`
+  const was = { on: AudioEngine.vinylOn, idx: AudioEngine.vinylIndex, tr: AudioEngine.vinylTrack,
+    hook: AudioEngine.onVinyl };
+  AudioEngine.onVinyl = null;
+  AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  if (!deck) throw new Error('the preset room has no record player to paint a card over');
+  /* the needle is up: no card at all */
+  const lifted = Renderer.drawVinylBadge(Renderer.ctx, 0);
+  AudioEngine.setVinyl(true, { trackIndex: 0 });
+  AudioEngine.vinylStep = 5;
+  const card = Renderer.drawVinylBadge(Renderer.ctx, 900);
+  const anchor = Renderer.vinylAnchor();
+  /* the card is world-space: it hangs above the deck and never detaches */
+  const above = !!anchor && card.y + card.h <= anchor.y && Math.abs(card.x + card.w / 2 - anchor.x) <= 1;
+  const titled = !!card && card.title === 'About You' && card.w > 8 && card.h > 6;
+  /* a moved turntable carries the card with it */
+  const x0 = card.x, y0 = card.y;
+  const spot = deck.on ? GridWorld.get(deck.on) : null;
+  const from = { x: deck.x, y: deck.y };
+  if (spot) { deck.x = 0; deck.y = 0; }
+  else { deck.x = 0; deck.y = 0; }
+  const moved = Renderer.drawVinylBadge(Renderer.ctx, 900);
+  const follows = !!moved && (moved.x !== x0 || moved.y !== y0);
+  deck.x = from.x; deck.y = from.y;
+  /* the head line is localized, the title is the record's own name */
+  const heads = [];
+  for (const code of ['en', 'es', 'fr', 'zh']) {
+    I18N.set(code);
+    heads.push(AudioEngine.vinylNowPlaying().head);
+  }
+  I18N.set('en');
+  const localized = heads[0] === 'Now playing' && new Set(heads).size === 4 &&
+    heads.every(h => !!h);
+  /* needle up again: the card leaves with it */
+  AudioEngine.setVinyl(false);
+  const gone = Renderer.drawVinylBadge(Renderer.ctx, 0) === null;
+  AudioEngine.vinylOn = was.on; AudioEngine.vinylIndex = was.idx; AudioEngine.vinylTrack = was.tr;
+  AudioEngine.onVinyl = was.hook;
+  const ok = lifted === null && titled && above && follows && localized && gone;
+  if (!ok) throw new Error('lifted=' + lifted + ' titled=' + titled + ' above=' + above +
+    ' follows=' + follows + ' i18n=' + localized + ' gone=' + gone +
+    ' card=' + JSON.stringify(card) + ' heads=' + heads.join('/'));
+  'PASS card=' + card.w + 'x' + card.h + ' head=' + heads.join('/') + ' title=' + card.title +
+    ' tracksDeck=true';
+`));
+
+/* ---- VINYL: the needle drop crosses the wire --------------------------- */
+test('vinyl: the needle travels to a guest and a late joiner hears the platter', () => {
+  return run(`
+    ${mpClient}
+    const G1 = freshClient('GUEST1');
+    /* the guest's inbox and the host's, so an echo would show up */
+    const realApply = Multiplayer.applyVinylState;
+    const guestGot = [], hostGot = [];
+    G1.applyVinylState = function (v) {
+      guestGot.push({ on: !!(v && v.on), index: (v && v.index) | 0 });
+      return realApply.call(this, v);
+    };
+    Multiplayer.applyVinylState = function (v) { hostGot.push(v); return realApply.call(this, v); };
+    const wasHook = AudioEngine.onVinyl;
+    AudioEngine.onVinyl = snap => App.onVinylChange(snap);
+    if (AudioEngine.vinylOn) AudioEngine.setVinyl(false);
+    AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+    /* the host already has a record spinning when the guest walks in */
+    Multiplayer.start('host', 'VNYL');
+    const spun = AudioEngine.setVinyl(true, { trackIndex: 2 });
+    G1.start('join', 'VNYL');
+    const joined = G1.active && G1.room === 'VNYL' && G1.mode === 'join';
+    /* the snapshot carries the platter: on and the same record */
+    const inSnapshot = guestGot.length === 1 && guestGot[0].on === true && guestGot[0].index === 2;
+    const keptOn = AudioEngine.vinylOn === true && AudioEngine.vinylTrack &&
+      AudioEngine.vinylTrack.id === 'robbers' && AudioEngine.vinylIndex === 2;
+    /* the host lifts the needle, then drops it on a named record */
+    AudioEngine.setVinyl(false);
+    const offReached = guestGot.length === 2 && guestGot[1].on === false;
+    AudioEngine.setVinyl(true, { trackIndex: 0 });
+    const onReached = guestGot.length === 3 && guestGot[2].on === true && guestGot[2].index === 0;
+    /* a packet names the record, it never steps the crate */
+    const pinned = AudioEngine.vinylIndex === 0 && AudioEngine.vinylOn === true &&
+      AudioEngine.vinylTrack.id === 'about-you';
+    /* a remote apply is silent: the guest never throws the needle back */
+    const silent = hostGot.length === 0;
+    /* every guest's platter agrees with the host's */
+    const agree = JSON.stringify(Multiplayer.vinylState()) === JSON.stringify(G1.vinylState()) &&
+      G1.vinylState().on === true && G1.vinylState().index === 0 &&
+      G1.vinylState().song === 'About You';
+    /* the toast the drop raises is localized and names the song */
+    const toasts = ['en', 'es', 'fr', 'zh'].map(c => { I18N.set(c); return I18N.t('toast.vinyl', { song: 'About You' }); });
+    I18N.set('en');
+    const toasted = toasts[0] === 'Now playing: About You' &&
+      toasts.every(s => s.indexOf('About You') >= 0) && new Set(toasts).size === 4;
+    Multiplayer.applyVinylState = realApply;
+    AudioEngine.setVinyl(false);
+    AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
+    AudioEngine.onVinyl = wasHook;
+    G1.leave(); Multiplayer.leave();
+    const ok = spun && joined && inSnapshot && keptOn && offReached && onReached &&
+      pinned && silent && agree && toasted;
+    if (!ok) throw new Error('spun=' + spun + ' joined=' + joined + ' snapshot=' + inSnapshot +
+      ' keptOn=' + keptOn + ' offReached=' + offReached + ' onReached=' + onReached +
+      ' pinned=' + pinned + ' silent=' + silent + ' agree=' + agree + ' toasted=' + toasted +
+      ' guestGot=' + JSON.stringify(guestGot) + ' hostGot=' + JSON.stringify(hostGot));
+    'PASS wire=' + JSON.stringify(guestGot) + ' echo=' + hostGot.length +
+      ' toast=' + toasts.join(' | ') + ' platter=' + G1.vinylState().song;
+  `);
+});
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
