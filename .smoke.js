@@ -41,12 +41,50 @@ function makeEl(tag) {
     _ctx: null,
     getContext() { if (!this._ctx) this._ctx = makeCtx(); return this._ctx; },
     toDataURL() { return 'data:image/png;base64,AAAA'; },
-    addEventListener() {}, removeEventListener() {},
+    /* --- events -------------------------------------------------------
+       Listeners are recorded so a test can `.click()` a real HUD button and
+       drive the exact handler the browser would run.                       */
+    _on: {},
+    addEventListener(type, fn) { (this._on[type] || (this._on[type] = [])).push(fn); },
+    removeEventListener(type, fn) {
+      const a = this._on[type];
+      if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
+    },
+    dispatch(type, ev) {
+      const e = Object.assign({
+        type, target: this, currentTarget: this, key: '', clientX: 0, clientY: 0,
+        preventDefault() {}, stopPropagation() {}
+      }, ev || {});
+      for (const fn of (this._on[type] || []).slice()) fn(e);
+      return e;
+    },
+    click() { return this.dispatch('click'); },
+    /* --- layout model -------------------------------------------------
+       There is no layout engine here, so a fixed-position box is measured the
+       way the browser measures one: `bottom:Bpx` pins the bottom edge B px
+       above the viewport bottom, and `max-height` clamps the content height.
+       A test may also pin an explicit `_rect` (e.g. a HUD bar that wraps) and
+       a `_contentH` for a panel that has not been rendered yet.            */
+    _rect: null,
+    _contentH: 0,
+    getBoundingClientRect() {
+      if (this._rect) return this._rect;
+      const win = sandbox.window || { innerWidth: 1280, innerHeight: 800 };
+      const vh = win.innerHeight || 800, vw = win.innerWidth || 1280;
+      const pin = parseFloat(this.style.bottom);
+      const cap = parseFloat(this.style.maxHeight);
+      const natural = this._contentH || parseFloat(this.style.height) || 0;
+      const h = Math.max(0, Math.min(natural, isFinite(cap) ? cap : natural));
+      const bottom = isFinite(pin) ? vh - pin : vh;
+      return {
+        top: bottom - h, bottom, height: h, width: vw, left: 0, right: vw, x: 0, y: bottom - h
+      };
+    },
     appendChild(c) { if (c) { this.children.push(c); c.parentNode = this; } return c; },
     removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); return c; },
     insertBefore(c) { this.children.unshift(c); return c; },
     querySelectorAll() { return []; }, querySelector() { return null; }, closest() { return null; },
-    click() {}, setPointerCapture() {}, releasePointerCapture() {}, focus() {},
+    setPointerCapture() {}, releasePointerCapture() {}, focus() {},
     get firstChild() { return this.children[0] || null; },
     get lastChild() { return this.children[this.children.length - 1] || null; }
   };
@@ -1519,6 +1557,143 @@ test('mp reconnect: a silent drop retries once, then the cap closes the room', (
       ' byesAreNotDrops=' + realBye;
   `);
 });
+
+
+/* ---- POPOVERS: the drawer and the multiplayer panel -------------------
+   Both are fixed boxes anchored above the footer. In a browser the footer
+   wraps into two or three rows on small windows, so a hard-coded offset
+   dropped the panels on top of the HUD chips (and, on a short window, half
+   of the drawer off the screen). The stub has no layout engine, so makeEl
+   models a fixed box the way the browser does: style.bottom pins the bottom
+   edge, style.maxHeight clamps the height, hud._rect stands in for the
+   measured footer.                                                        */
+test('popovers: DRAWER and + MULTIPLAYER click open on screen, above the HUD', () => run(`
+  const vh = window.innerHeight, vw = window.innerWidth;
+  /* App.boot() already ran inside this sandbox, exactly like the browser:
+     the buttons are wired, so a plain .click() drives the real handler. */
+  const btnDrawer = document.getElementById('btnDrawer');
+  const btnMP = document.getElementById('btnMP');
+  const drawer = document.getElementById('drawer');
+  const mp = document.getElementById('mpPanel');
+  const hud = document.getElementById('hud');
+  const wired = (btnDrawer._on.click || []).length >= 1 && (btnMP._on.click || []).length >= 1;
+  HUD.toggleDrawer(false);
+  Multiplayer.togglePanel(false);
+  drawer._contentH = 300;          /* tabs + a full catalogue grid    */
+  mp._contentH = 430;              /* name row, roster, blocker hint  */
+  const box = (el, tag) => {
+    const r = el.getBoundingClientRect();
+    if (!(r.height > 0)) throw new Error(tag + ' produced an empty box');
+    if (r.bottom > window.innerHeight) throw new Error(tag + ' below the viewport ' + JSON.stringify(r));
+    if (r.top < 0) throw new Error(tag + ' pushed off the top ' + JSON.stringify(r));
+    return r;
+  };
+  /* --- a desktop footer: one row of chips --- */
+  hud._rect = { top: vh - 54, bottom: vh - 10, height: 44, left: 120, right: vw - 120, width: vw - 240 };
+  btnDrawer.click();
+  const openD = drawer.classList.contains('open');
+  const d1 = box(drawer, 'drawer (desktop)');
+  const clears1 = d1.bottom <= hud._rect.top;
+  /* --- a wrapped footer — the real case on a small or zoomed window --- */
+  hud._rect = { top: vh - 200, bottom: vh - 10, height: 190, left: 40, right: vw - 40, width: vw - 80 };
+  HUD.anchorPanels();
+  const d2 = box(drawer, 'drawer (wrapped hud)');
+  const clears2 = d2.bottom <= hud._rect.top;
+  /* --- a short window: the panel shrinks instead of leaving the screen --- */
+  window.innerHeight = 420;
+  hud._rect = { top: 220, bottom: 410, height: 190, left: 40, right: vw - 40, width: vw - 80 };
+  HUD.anchorPanels();
+  const d3 = box(drawer, 'drawer (short window)');
+  const shrunk = d3.height < drawer._contentH && d3.bottom <= hud._rect.top;
+  window.innerHeight = vh;
+  hud._rect = { top: vh - 200, bottom: vh - 10, height: 190, left: 40, right: vw - 40, width: vw - 80 };
+  /* --- the buttons toggle, and + MULTIPLAYER behaves the same way --- */
+  btnDrawer.click();
+  const closedD = !drawer.classList.contains('open');
+  btnMP.click();
+  const openM = mp.classList.contains('open');
+  const m1 = box(mp, 'mp panel');
+  const clearsM = m1.bottom <= hud._rect.top;
+  btnMP.click();
+  const closedM = !mp.classList.contains('open');
+  const ok = wired && openD && closedD && openM && closedM && clears1 && clears2 && clearsM && shrunk;
+  if (!ok) throw new Error('wired=' + wired + ' open=' + openD + '/' + openM +
+    ' toggle=' + closedD + '/' + closedM +
+    ' clearsHud=' + clears1 + ',' + clears2 + ',' + clearsM + ' shrunk=' + shrunk +
+    ' drawer=' + JSON.stringify(d2) + ' mp=' + JSON.stringify(m1));
+  'PASS drawer=' + Math.round(d2.top) + '..' + Math.round(d2.bottom) +
+    ' mp=' + Math.round(m1.top) + '..' + Math.round(m1.bottom) +
+    ' hudTop=' + hud._rect.top + ' shortWindowCapped=' + Math.round(d3.height) + 'px';
+`));
+/* ---- WELDING: props on a surface travel with it -----------------------
+   A prop that is visually on a counter but not welded to it stays behind
+   when the counter is dragged (the floating-mug bug). Presets, the loader
+   and RoomSnapshot all pass through GridWorld.weldAll() so welding is a
+   property of the room, not of whoever wrote the layout.                   */
+test('default room welds props: moving the counter carries the mug', () => run(`
+  SaveSystem.resetAll(false);
+  const G = GridWorld;
+  const st = G.find('coffeeStation');
+  if (!st) throw new Error('the default room lost its kitchen counter');
+  const mug = G.objects.find(o => o.type === 'mug' && o.on === st.id);
+  if (!mug) throw new Error('the preset mug is not welded to the counter');
+  const ox = mug.ox, oy = mug.oy;
+  const before = mug.x + ',' + mug.y;
+  /* drag it somewhere legal, exactly like a player would */
+  let spot = null;
+  for (let y = 0; y < ROOM_H && !spot; y++) for (let x = 0; x < ROOM_W && !spot; x++) {
+    if (x === st.x && y === st.y) continue;
+    if (G.canPlace('coffeeStation', x, y, 0, st.id).ok) spot = { x, y };
+  }
+  if (!spot) throw new Error('nowhere to drag the counter to');
+  InteractionController.commitMove(st, spot.x, spot.y, null);
+  const carried = mug.on === st.id && mug.ox === ox && mug.oy === oy &&
+    mug.x === st.x + ox && mug.y === st.y + oy && (mug.x + ',' + mug.y) !== before;
+  /* the desk and the table behave the same way */
+  const desk = G.find('desk');
+  const laptop = desk ? G.objects.find(o => o.type === 'laptop' && o.on === desk.id) : null;
+  let deskCarried = true;
+  if (desk && laptop) {
+    const lox = laptop.ox, loy = laptop.oy;
+    G.move(desk, desk.x + 1, desk.y + 1, (desk.rot + 1) % 4);
+    const dfp = G.footprint(desk);
+    deskCarried = laptop.on === desk.id && laptop.ox < dfp.w && laptop.oy < dfp.h &&
+      laptop.x === desk.x + laptop.ox && laptop.y === desk.y + laptop.oy;
+  }
+  /* a counter and a mug from a v1 save: coordinates only, never welded */
+  localStorage.removeItem(SaveSystem.KEY);
+  localStorage.setItem('tinyroom.save.v1', JSON.stringify({
+    v: 1, t: 1, clock: { dayMinutes: 600, day: 2 }, nextId: 9,
+    objects: [
+      { id: 'l1', type: 'coffeeStation', x: 4, y: 0, rot: 0, state: 0 },
+      { id: 'l2', type: 'mug', x: 5, y: 0, rot: 0, state: 1 },
+      { id: 'l3', type: 'desk', x: 8, y: 2, rot: 0, state: 0, fw: 2 },
+      { id: 'l4', type: 'laptop', x: 8, y: 2, rot: 0, state: 1 },
+      { id: 'l5', type: 'mug', x: 2, y: 9, rot: 0, state: 0 },
+      { id: 'l6', type: 'chair', x: 3, y: 3, rot: 0, state: 0 }
+    ],
+    npc: { tileX: 5, tileY: 5, dir: 'S' },
+    mem: { needs: {}, stage: 1, facts: {}, notes: [] }
+  }));
+  const loaded = SaveSystem.load();
+  const st2 = GridWorld.get('l1'), mug2 = GridWorld.get('l2');
+  const desk2 = GridWorld.get('l3'), lap2 = GridWorld.get('l4'), floorMug = GridWorld.get('l5');
+  const repaired = loaded && mug2 && desk2 && lap2 && mug2.on === 'l1' && mug2.ox === 1 &&
+    lap2.on === 'l3';
+  const floorStays = !!floorMug && floorMug.on === null;   /* nothing under it */
+  const settled = GridWorld.weldAll() === 0;                /* and it stays put */
+  const wasAt = mug2.x + ',' + mug2.y;
+  GridWorld.move(st2, st2.x + 2, st2.y, st2.rot);
+  const follows = mug2.on === 'l1' && mug2.x === st2.x + 1 && mug2.y === st2.y &&
+    (mug2.x + ',' + mug2.y) !== wasAt;
+  const ok = carried && deskCarried && repaired && floorStays && settled && follows;
+  if (!ok) throw new Error('carried=' + carried + ' desk=' + deskCarried + ' repaired=' + repaired +
+    ' floorStays=' + floorStays + ' settled=' + settled + ' follows=' + follows +
+    ' mug2=' + (mug2 && mug2.on + '@' + mug2.ox + ',' + mug2.oy) +
+    ' lap2=' + (lap2 && lap2.on) + ' loaded=' + loaded);
+  'PASS counter ' + before + '->' + (mug.x + ',' + mug.y) + ' mug welded=' + mug.on +
+    ' legacyRepaired=' + repaired + ' floorPropKept=' + floorStays + ' weldAllNoop=' + settled;
+`));
 
 
 console.log(results.join('\n'));
