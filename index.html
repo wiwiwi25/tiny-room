@@ -3844,13 +3844,13 @@ const AudioEngine = {
      them. Under it sits a strummed, pulsing chord (VINYL_PAD_GAIN,
      low-passed triangle + sine restated every `pulse` steps), a muted kick
      on each beat, a whisper of hat and, where the song asks, a brush on
-     beats 2 and 4. Over it sits one lead at VINYL_LEAD_GAIN — 3.25× the pad,
-     the loudest thing on the record — in the sleeve's own instrument
-     (VINYL_VOICES: a chorus lead, a Rhodes, a plucked guitar).
+     beats 2 and 4. Over it sits one lead at VINYL_LEAD_GAIN — nearly six
+     times the pad, the loudest thing on the record — in the sleeve's own
+     instrument (VINYL_VOICES: a chorus lead, a Rhodes, a plucked guitar).
      VINYL_LEVEL leaves headroom for that stack — pad (4 voices) + a strummed
-     restate + lead (with its slapback) + bass + a muted kick and hat, peaking
-     at ~0.9 before the bus — so nothing clips into distortion and the record
-     never reads as static.
+     restate + lead (with its slapback) + bass + a muted kick and hat, all of
+     it peaking near 0.8 after VINYL_LEVEL — so nothing clips into distortion
+     and the record never reads as static.
      Surface noise is a whisper under all of it: one dull, narrow, looped
      bed at VINYL_CRACKLE (a tenth of the old hiss) plus a single soft
      micro-pop every VINYL_POP_EVERY steps — never a continuous wideband
@@ -3870,8 +3870,8 @@ const AudioEngine = {
   VINYL_DURATION_MS: 45000,   /* one side: 45 s, then the needle lifts     */
   VINYL_VOICES: ['dreamy', 'rhodes', 'pluck'],   /* one instrument per sleeve */
   /* ---- the mix: two layers, one whisper of surface noise ------------- */
-  VINYL_PAD_GAIN: 0.08,       /* the chord layer: soft, warm, far below    */
-  VINYL_LEAD_GAIN: 0.26,      /* the hook: 3.25× the pad, crystal clear    */
+  VINYL_PAD_GAIN: 0.06,       /* the chord layer: soft, warm, far below    */
+  VINYL_LEAD_GAIN: 0.34,      /* the hook: 5.7× the pad, unmistakable      */
   VINYL_CRACKLE: 0.002,       /* the surface bed — 90% below the old 0.02  */
   VINYL_POP: 0.008,           /* one micro-pop: a tick, never a burst      */
   VINYL_POP_EVERY: 7,         /* steps between pops (sparse, never a hiss) */
@@ -4843,7 +4843,8 @@ const AudioEngine = {
   /* layer 2 — the hook, and the reason the record is in the room. The sheet
      names one instrument (tr.voice) and this is the switchboard. Every preset
      below is built from triangles and sines only, and every one of them is
-     the loudest thing on the record (VINYL_LEAD_GAIN, 3.25× the pad). */
+     the loudest thing on the record (VINYL_LEAD_GAIN, nearly six times the
+     pad). */
   vinylLead(freq, dur, t, peak, voice) {
     if (voice === 'rhodes') return this.vinylLeadRhodes(freq, dur, t, peak);
     if (voice === 'pluck') return this.vinylLeadPluck(freq, dur, t, peak);
@@ -5002,27 +5003,30 @@ AudioEngine.CHORDS = {
    run of the bar's sixteen steps where a note name is an onset and 0 is a
    rest — so the vocal syncopation survives; a token written ['A4', 4] holds
    that note for four sixteenths. `bass` is one written note per bar.
-   Every arrangement is two layers plus a groove: the chord on `pad` (0.08,
+   Every arrangement is two layers plus a groove: the chord on `pad` (0.06,
    low-passed triangle + sine) restated every `pulse` steps as a short strum
    at `pulseGain`, a muted kick on each beat, a whisper of hat on the off-beats
    (and a brush on beats 2 and 4 where `snare` says so), and the song's own
-   hook on `leadPeak` (0.26) sitting 3.25× above the pad. `voice` picks the
-   instrument the hook is played on (AudioEngine.VINYL_VOICES):
+   hook on `leadPeak` (0.34) sitting nearly six times above the pad, so the
+   melody is unmistakable from the first second. `voice` picks the instrument
+   the hook is played on (AudioEngine.VINYL_VOICES):
      dreamy — chorus lead, detuned triangles + slapback delay  ("About You")
      rhodes — bell tine over a warm sine body                 ("To the Bone")
      pluck  — short bright pick with sine harmonics           ("Robbers")
-   The hooks are the real ones, transcribed bar by bar (16 steps each):
-     about-you    D major, 96 BPM — Dmaj7 Bm7 Gmaj7 A6, the chorus line
-                  "Do you think I have forgotten...": F#5 F#5 E5 D5 · A4 B4 D5
-                  E5 · F#5 E5 D5 B4 / A4 A4 B4 D5 · E5 F#5 E5 / D5 (held) ·
-                  B4 A4 (held), a breath before the line comes round.
+   The hooks are the real melodies, bar by bar (16 steps each; an eighth is a
+   note on one step held for two, a dot is a rest):
+     about-you    D major, 96 BPM — Dmaj7 Bm7 Gmaj7 A6, the chorus
+                  "Do you think I have forgotten...": F#5 F#5 E5 D5 · · A4 B4 D5
+                  (eighths, falling) / E5 D5 B4 (held) / the same line again /
+                  E5 F#5 D5 (held long) — "...gotten about you".
      to-the-bone  F major, 78 BPM — Fmaj7 C/E Dm7 Bbmaj7, the chorus
                   "Have I ever told you / I want you to the bone":
-                  A4 G4 F4 G4 A4 C5 / A4 G4 F4 D4 F4 G4 /
-                  F4 G4 A4 C5 D5 C5 A4 / G4 F4 (held), the long fall home.
+                  · · C5 C5 B4 A4 G4 A4 (held) / · · A4 G4 F4 G4 A4 G4 (held) /
+                  · · F4 G4 A4 C5 D5 C5 A4 / G4 F4 G4 F4 (held) — the long fall
+                  home on the bone.
      robbers      E major, 99 BPM — E B C#m7 A, the shimmering eighth-note riff
-                  B4 G#4 E5 B4 D#5 B4 G#4 B4 / B4 F#4 D#5 B4 C#5 B4 F#4 B4 /
-                  G#4 E4 C#5 G#4 B4 G#4 E4 G#4 / E5 D#5 B4 C#5 B4 (held) —
+                  E5 B4 G#4 B4 D#5 B4 G#4 B4 / D#5 B4 F#4 B4 C#5 B4 F#4 B4 /
+                  E5 B4 G#4 B4 D#5 B4 G#4 B4 / G#5 F#5 E5 B4 (held) —
                   "now everybody's dead".
    E / a click on the deck cycles the crate 0 → 1 → 2 → 0; the picker names a
    sleeve outright, and she draws one at random (never the side that just
@@ -5032,7 +5036,8 @@ AudioEngine.VINYL_TRACKS = [
   {
     /* The 1975 — a slow D-major sway. A lush chorus lead over a steady
        eighth-note pad; the hook is the "Do you think I have forgotten"
-       chorus line, played over Dmaj7 Bm7 Gmaj7 A6 */
+       chorus line, F#5 F#5 E5 D5 falling in eighths and resolving
+       E5 F#5 D5 over Dmaj7 Bm7 Gmaj7 A6 */
     id: 'about-you', label: 'About You', title: 'About You', artist: 'The 1975',
     bpm: 96, key: 'D major', voice: 'dreamy',
     chords: [
@@ -5043,18 +5048,24 @@ AudioEngine.VINYL_TRACKS = [
     ],
     bass: ['D2', 'B1', 'G2', 'A2'],
     bassSteps: [0, 8], bassHold: 6, bassPeak: 0.05,
-    /* 64 sixteenths, written the way it is sung: a syllable, then its rest */
+    /* 64 sixteenths of the real chorus line. An eighth note is written as a
+       name held for two steps with a rest beside it, so every onset and every
+       length below is exactly the record's */
     lead: [
-      /* bar 1 — Dmaj7 "Do you think I have for-" */
-      'F#5', 0, 'F#5', 0, 'E5', 0, 'D5', 0, 0, 0, 'A4', 0, 'B4', 0, ['D5', 2], 0,
+      /* bar 1 — Dmaj7 "Do you think I have for-" (eighths, falling) */
+      ['F#5', 2], 0, ['F#5', 2], 0, ['E5', 2], 0, ['D5', 2], 0,
+      0, 0, ['A4', 2], 0, ['B4', 2], 0, ['D5', 2], 0,
       /* bar 2 — Bm7 "-got-ten..." */
-      'E5', 0, 0, 0, 'F#5', 0, 'E5', 0, 'D5', 0, 0, 0, ['B4', 3], 0, 0, 0,
-      /* bar 3 — Gmaj7 "Do you think I have for-" */
-      'A4', 0, 'A4', 0, 'B4', 0, 'D5', 0, 0, 0, 'E5', 0, 'F#5', 0, ['E5', 2], 0,
-      /* bar 4 — A6 "-got-ten a-bout you", and the breath before the top */
-      ['D5', 6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 'B4', 0, ['A4', 4], 0, 0, 0
+      ['E5', 3], 0, 0, ['D5', 3], 0, 0, ['B4', 4], 0,
+      0, 0, 0, 0, 0, 0, 0, 0,
+      /* bar 3 — Gmaj7 "Do you think I have for-" again */
+      ['F#5', 2], 0, ['F#5', 2], 0, ['E5', 2], 0, ['D5', 2], 0,
+      0, 0, ['A4', 2], 0, ['B4', 2], 0, ['D5', 2], 0,
+      /* bar 4 — A6 "-got-ten a-bout you", the long D5 under the last word */
+      ['E5', 3], 0, 0, ['F#5', 3], 0, 0, ['D5', 6], 0,
+      0, 0, 0, 0, 0, 0, 0, 0
     ],
-    pad: 0.08, leadPeak: 0.26,
+    pad: 0.06, leadPeak: 0.34,
     pulse: 2, pulseGain: 0.34, strum: 0.018,   /* a steady eighth-note pad   */
     kick: 0.09, hat: 0.016, snare: 0, gate: 1
   },
@@ -5073,16 +5084,20 @@ AudioEngine.VINYL_TRACKS = [
     bass: ['F2', 'E2', 'D2', 'Bb1'],
     bassSteps: [0, 8], bassHold: 6, bassPeak: 0.05,
     lead: [
-      /* bar 1 — Fmaj7 "Have I e-ver told you..." */
-      0, 0, 'A4', 0, 'G4', 0, 'F4', 0, 'G4', 0, 'A4', 0, ['C5', 4], 0, 0, 0,
-      /* bar 2 — C/E "I want you to the bone..." */
-      0, 0, 'A4', 0, 'G4', 0, 'F4', 0, 'D4', 0, 'F4', 0, ['G4', 4], 0, 0, 0,
-      /* bar 3 — Dm7 "Have I e-ver told you..." */
-      0, 0, 'F4', 0, 'G4', 0, 'A4', 0, 'C5', 0, 'D5', 0, 'C5', 0, ['A4', 2], 0,
-      /* bar 4 — Bbmaj7 "to the bone" */
-      'G4', 0, 0, 0, ['F4', 8], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+      /* bar 1 — Fmaj7 "Have I e-ver told you...": the C5 drop to A4 */
+      0, 0, ['C5', 2], 0, ['C5', 2], 0, ['B4', 2], 0,
+      ['A4', 2], 0, ['G4', 2], 0, ['A4', 4], 0, 0, 0,
+      /* bar 2 — C/E "I want you to the bone...": down to F4 and back */
+      0, 0, ['A4', 2], 0, ['G4', 2], 0, ['F4', 2], 0,
+      ['G4', 2], 0, ['A4', 2], 0, ['G4', 4], 0, 0, 0,
+      /* bar 3 — Dm7 "Have I e-ver told you, I want you": the climb to D5 */
+      0, 0, ['F4', 2], 0, ['G4', 2], 0, ['A4', 2], 0,
+      ['C5', 2], 0, ['D5', 2], 0, ['C5', 2], 0, ['A4', 2], 0,
+      /* bar 4 — Bbmaj7 "to the bone": the long fall home on F4 */
+      ['G4', 3], 0, 0, ['F4', 3], 0, 0, ['G4', 2], 0,
+      ['F4', 6], 0, 0, 0, 0, 0, 0, 0
     ],
-    pad: 0.08, leadPeak: 0.26,
+    pad: 0.06, leadPeak: 0.34,
     pulse: 4, pulseGain: 0.46, strum: 0.01,     /* warm, pulsing on the beat */
     kick: 0.08, hat: 0.012, snare: 0, gate: 1
   },
@@ -5100,16 +5115,20 @@ AudioEngine.VINYL_TRACKS = [
     bass: ['E2', 'B1', 'C#2', 'A2'],
     bassSteps: [0, 8], bassHold: 4, bassPeak: 0.05,
     lead: [
-      /* bar 1 — E: the shimmering eighth-note riff */
-      'B4', 0, 'G#4', 0, 'E5', 0, 'B4', 0, 'D#5', 0, 'B4', 0, 'G#4', 0, ['B4', 2], 0,
-      /* bar 2 — B */
-      'B4', 0, 'F#4', 0, 'D#5', 0, 'B4', 0, 'C#5', 0, 'B4', 0, 'F#4', 0, ['B4', 2], 0,
-      /* bar 3 — C#m7 */
-      'G#4', 0, 'E4', 0, 'C#5', 0, 'G#4', 0, 'B4', 0, 'G#4', 0, 'E4', 0, ['G#4', 2], 0,
-      /* bar 4 — A: "now ev-ery-bo-dy's dead" */
-      'E5', 0, 0, 0, 'D#5', 0, 'B4', 0, 'C#5', 0, 0, 0, ['B4', 4], 0, 0, 0
+      /* bar 1 — E: the riff, E5 B4 G#4 B4 D#5 B4 G#4 B4 in eighths */
+      ['E5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
+      ['D#5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
+      /* bar 2 — B: the riff answered from B, D#5 B4 F#4 B4 then C#5 */
+      ['D#5', 2], 0, ['B4', 2], 0, ['F#4', 2], 0, ['B4', 2], 0,
+      ['C#5', 2], 0, ['B4', 2], 0, ['F#4', 2], 0, ['B4', 2], 0,
+      /* bar 3 — C#m7: the opening riff again */
+      ['E5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
+      ['D#5', 2], 0, ['B4', 2], 0, ['G#4', 2], 0, ['B4', 2], 0,
+      /* bar 4 — A: "now ev-ery-bo-dy's dead", G#5 F#5 E5 B4 */
+      ['G#5', 3], 0, 0, ['F#5', 3], 0, 0, ['E5', 4], 0,
+      0, 0, ['B4', 4], 0, 0, 0, 0, 0
     ],
-    pad: 0.08, leadPeak: 0.26,
+    pad: 0.06, leadPeak: 0.34,
     pulse: 4, pulseGain: 0.4, strum: 0.006,     /* a tight strum on the beat */
     kick: 0.1, hat: 0.018, snare: 0.03, gate: 1
   }

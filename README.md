@@ -72,27 +72,28 @@ also a second, louder little band. Three records live in `AudioEngine.VINYL_TRAC
 
 | Record | Artist | Tempo | Key | The hook (four bars, 64 sixteenths) |
 |---|---|---|---|---|
-| About You | The 1975 | 96 | D major | Dmaj7 Bm7 Gmaj7 A6 — "Do you think I have forgotten…", `dreamy` (chorus lead, detuned triangles + slapback) |
-| To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — "Have I ever told you / I want you to the bone", `rhodes` (bell tine over a warm sine body) |
-| Robbers | The 1975 | 99 | E major | E B C#m7 A — the shimmering eighth-note riff, `pluck` (short bright pick with sine harmonics) |
+| About You | The 1975 | 96 | D major | Dmaj7 Bm7 Gmaj7 A6 — "Do you think I have forgotten…": F#5 F#5 E5 D5 · A4 B4 D5 falling in eighths, then E5 D5 B4 · E5 F#5 D5 (held), `dreamy` (chorus lead, detuned triangles + slapback) |
+| To the Bone | Pamungkas | 78 | F major | Fmaj7 C/E Dm7 Bbmaj7 — "Have I ever told you / I want you to the bone": C5 C5 B4 A4 G4 A4 · A4 G4 F4 G4 A4 G4 · the climb F4 G4 A4 C5 D5 C5 A4 · G4 F4 G4 F4 (held), `rhodes` (bell tine over a warm sine body) |
+| Robbers | The 1975 | 99 | E major | E B C#m7 A — the riff, E5 B4 G#4 B4 D#5 B4 G#4 B4 in eighths twice and a fourth up in between, then "now everybody's dead": G#5 F#5 E5 B4, `pluck` (short bright pick with sine harmonics) |
 
 Nothing is sampled: each track is a lead sheet written in note names
 (`chords[]`, `bass[]`, `lead[]`, `voice`) and `AudioEngine.noteHz()` resolves
 the names to Hz once per sheet. The grid is sixteen sixteenths to the bar —
 `VINYL_BAR_STEPS` 16, `VINYL_STEPS` 64 for the hook, one step =
-`(60 / bpm) / 4` seconds — and `lead[]` is written the way the line is sung: a
+`(60 / bpm) / 4` seconds — and `lead[]` is written the way the line is played: a
 flat run of the bar's sixteen tokens where a note name is an onset and `0` is a
-real rest, with `['A4', 4]` for a note held four sixteenths. That keeps the
-vocal syncopation, the short staccato syllables and the breaths between phrases
-instead of flattening them into slow even quarter notes. The hooks are the real
-ones, transcribed bar by bar: 22 notes for *About You* (the repeated F#5
-"do you", the long D5 under the A6 turnaround, the held A4 "you"), 21 for *To
-the Bone* (six syllables, a breath, the "to the bone" fall home) and 29 for
-*Robbers* (the eighth-note riff, then "now everybody's dead"). No note ever
-spills across a bar line.
+real rest, with `['A4', 4]` for a note held four sixteenths (an eighth note is
+therefore a name held two steps with a rest beside it, an eighth-note riff is a
+name on every other token). That keeps the real melody — the exact pitches and
+their rhythm — instead of flattening it into slow even quarter notes. The hooks
+are transcribed bar by bar: 20 notes for *About You* (F#5 F#5 E5 D5 falling in
+eighths, the held B4 on "-got-ten", the long D5 under "-bout you"), 23 for *To
+the Bone* (C5 C5 B4 A4 G4 A4, the C/E answer, the climb to D5, the "to the bone"
+fall home on F4) and 28 for *Robbers* (the E5 B4 G#4 B4 D#5 B4 G#4 B4 riff, then
+G#5 F#5 E5 B4 for "now everybody's dead"). No note ever spills across a bar line.
 
 Every sheet is two layers plus a groove: the chord on `pad` and the hook on
-`leadPeak`, 3.25× louder. The pad is struck at the top of the bar and then
+`leadPeak`, nearly six times louder. The pad is struck at the top of the bar and
 restated as a short strummed hit every `pulse` steps (`pulseGain`, `strum`
 spreads the chord's tones) — an eighth-note pulse for *About You*, one per beat
 for the other two — under a muted kick on all four beats, a whisper of hat on
@@ -131,13 +132,14 @@ The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpas
 ambient loop ducks to `AMBIENT_LEVEL × VINYL_DUCK ≈ 0.15` and the record steps
 forward, one linear ramp each way (`VINYL_RAMP` in, `VINYL_RESTORE` out). The
 mix is a groove plus one voice: the chord is a low-passed triangle + sine pad at
-`VINYL_PAD_GAIN` (0.08), strummed at the top of the bar and pulsed under it,
-the hook is the sleeve's own instrument at `VINYL_LEAD_GAIN` (0.26) —
+`VINYL_PAD_GAIN` (0.06), strummed at the top of the bar and pulsed under it,
+the hook is the sleeve's own instrument at `VINYL_LEAD_GAIN` (0.34) —
 `VINYL_VOICES`: `dreamy` (detuned triangles, late vibrato, one 90 ms slapback at
 `VINYL_SLAP`), `rhodes` (a bell tine over a warm sine body) or `pluck` (a bright
-pick with sine harmonics that shuts in a blink) — so the melody sits 3.25× above
-the accompaniment and stays crystal clear, while `VINYL_LEVEL` (1.3) leaves
-headroom so the stack never clips into distortion.
+pick with sine harmonics that shuts in a blink) — so the melody sits 5.7× above
+the accompaniment and is unmistakable from the first second, while `VINYL_LEVEL`
+(1.3) leaves headroom so the stack peaks near 0.8 and never clips into
+distortion.
 Surface noise is a whisper, not a hiss: one dull, narrow, looped bed
 (900 Hz – 2.6 kHz) at `VINYL_CRACKLE` (0.002 — 90% below the old 0.02) plus a
 single 12 ms micro-pop at `VINYL_POP` (0.008) every `VINYL_POP_EVERY` (7)
@@ -256,10 +258,11 @@ low-pass bus with the room ducking to ~0.15 and coming back, crackle in and
 out, a full 64-step loop of all three songs against a stub `AudioContext`,
 the surface bed capped at a tenth of the old hiss with its band dulled to
 900 Hz – 2.6 kHz, the micro-pops soft, short and sparse, every voice on the
-record a triangle or a sine, each sleeve's hook checked token for token on the
-16-step grid — 22/21/29 onsets over four bars of sixteen steps, no note past a
-bar line, the lead 3.25× the pad and in its own instrument (`dreamy`/`rhodes`/
-`pluck`) — plus the groove the plan hands back (a kick on every beat, the hat
+record a triangle or a sine, each sleeve's hook checked note for note on the
+16-step grid — 20/23/28 onsets over four bars of sixteen steps, every pitch and
+every hold matched to the real melody, no note past a bar line, the lead 5.7× the
+pad and in its own instrument (`dreamy`/`rhodes`/`pluck`) — plus the groove the
+plan hands back (a kick on every beat, the hat
 on the off-beats, a brush on beats 2 and 4 of *Robbers*, the pad strummed on
 the pulse, the bass root on the one and the three), the deck following the
 furniture, the packet keeping the crate index, the

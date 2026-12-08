@@ -3492,24 +3492,24 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
   /* the golden line, one string per bar: a name is an onset, '.' is a rest
      and NAME~n holds that note for n sixteenths — the way it is sung */
   const spec = {
-    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 22,
+    'about-you': { artist: 'The 1975', key: 'D major', bpm: 96, voice: 'dreamy', notes: 20,
       chords: ['Dmaj7', 'Bm7', 'Gmaj7', 'A6'],
-      bars: ['F#5 . F#5 . E5 . D5 . . . A4 . B4 . D5~2 .',
-             'E5 . . . F#5 . E5 . D5 . . . B4~3 . . .',
-             'A4 . A4 . B4 . D5 . . . E5 . F#5 . E5~2 .',
-             'D5~6 . . . . . . . . . B4 . A4~4 . . .'] },
-    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 21,
+      bars: ['F#5~2 . F#5~2 . E5~2 . D5~2 . . . A4~2 . B4~2 . D5~2 .',
+             'E5~3 . . D5~3 . . B4~4 . . . . . . . . .',
+             'F#5~2 . F#5~2 . E5~2 . D5~2 . . . A4~2 . B4~2 . D5~2 .',
+             'E5~3 . . F#5~3 . . D5~6 . . . . . . . . .'] },
+    'to-the-bone': { artist: 'Pamungkas', key: 'F major', bpm: 78, voice: 'rhodes', notes: 23,
       chords: ['Fmaj7', 'C/E', 'Dm7', 'Bbmaj7'],
-      bars: ['. . A4 . G4 . F4 . G4 . A4 . C5~4 . . .',
-             '. . A4 . G4 . F4 . D4 . F4 . G4~4 . . .',
-             '. . F4 . G4 . A4 . C5 . D5 . C5 . A4~2 .',
-             'G4 . . . F4~8 . . . . . . . . . . .'] },
-    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 29,
+      bars: ['. . C5~2 . C5~2 . B4~2 . A4~2 . G4~2 . A4~4 . . .',
+             '. . A4~2 . G4~2 . F4~2 . G4~2 . A4~2 . G4~4 . . .',
+             '. . F4~2 . G4~2 . A4~2 . C5~2 . D5~2 . C5~2 . A4~2 .',
+             'G4~3 . . F4~3 . . G4~2 . F4~6 . . . . . . .'] },
+    'robbers': { artist: 'The 1975', key: 'E major', bpm: 99, voice: 'pluck', notes: 28,
       chords: ['E', 'B', 'C#m7', 'A'],
-      bars: ['B4 . G#4 . E5 . B4 . D#5 . B4 . G#4 . B4~2 .',
-             'B4 . F#4 . D#5 . B4 . C#5 . B4 . F#4 . B4~2 .',
-             'G#4 . E4 . C#5 . G#4 . B4 . G#4 . E4 . G#4~2 .',
-             'E5 . . . D#5 . B4 . C#5 . . . B4~4 . . .'] }
+      bars: ['E5~2 . B4~2 . G#4~2 . B4~2 . D#5~2 . B4~2 . G#4~2 . B4~2 .',
+             'D#5~2 . B4~2 . F#4~2 . B4~2 . C#5~2 . B4~2 . F#4~2 . B4~2 .',
+             'E5~2 . B4~2 . G#4~2 . B4~2 . D#5~2 . B4~2 . G#4~2 . B4~2 .',
+             'G#5~3 . . F#5~3 . . E5~4 . . . B4~4 . . . . .'] }
   };
   const words = str => str.trim().split(/\\s+/);
   const canon = tok => Array.isArray(tok) ? tok[0] + '~' + tok[1]
@@ -3561,8 +3561,8 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
     const groove = tr.pulse >= 2 && tr.pulse <= 4 && tr.pulseGain > 0 && tr.pulseGain < 0.6 &&
       tr.strum > 0 && tr.strum <= 0.03 && tr.kick > 0 && tr.kick <= 0.14 &&
       tr.hat >= 0 && tr.hat <= 0.04 && (tr.snare || 0) <= 0.04 && tr.gate === 1 &&
-      tr.pad >= 0.06 && tr.pad <= 0.1 && tr.leadPeak >= 0.2 && tr.leadPeak <= 0.32 &&
-      tr.leadPeak / tr.pad >= 3 && tr.leadPeak > tr.kick && tr.leadPeak > tr.hat;
+      tr.pad >= 0.05 && tr.pad <= 0.08 && tr.leadPeak >= 0.3 && tr.leadPeak <= 0.36 &&
+      tr.leadPeak / tr.pad >= 5 && tr.leadPeak > tr.kick && tr.leadPeak > tr.hat;
     const meta = tr.artist === want.artist && tr.key === want.key && tr.bpm === want.bpm &&
       sheet.chords.length === 4 && want.chords.every((n, i) => sheet.chords[i].name === n) &&
       sheet.chords.every(c => c.root > 0 && c.tones.length >= 3) &&
@@ -3575,8 +3575,8 @@ test('vinyl: every sleeve plays its 64-step hook in its own instrument', () => r
   /* three sleeves, three different instruments, one engine setting each */
   const voices = new Set(AudioEngine.VINYL_TRACKS.map(t => t.voice));
   const mix = { pad: AudioEngine.VINYL_PAD_GAIN, lead: AudioEngine.VINYL_LEAD_GAIN };
-  const staged = voices.size === 3 && mix.pad >= 0.06 && mix.pad <= 0.1 &&
-    mix.lead >= 0.2 && mix.lead <= 0.32 && mix.lead / mix.pad >= 3;
+  const staged = voices.size === 3 && mix.pad >= 0.05 && mix.pad <= 0.08 &&
+    mix.lead >= 0.3 && mix.lead <= 0.36 && mix.lead / mix.pad >= 5;
   const n = AudioEngine.VINYL_TRACKS.length;
   const ok = bad.length === 0 && n === 3 && staged && grid;
   if (!ok) throw new Error('bad=' + bad.join(',') + ' crate=' + n + ' grid=' + grid +
