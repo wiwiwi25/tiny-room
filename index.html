@@ -2072,6 +2072,54 @@ const GridWorld = {
   sortKey(o) {
     const fp = this.footprint(o);
     return (o.x + fp.w - 1) + (o.y + fp.h - 1);
+  },
+  /* ---- painter order ------------------------------------------------
+     A prop welded to a surface (o.on) sits *inside* its parent's footprint, so
+     its raw sortKey is always smaller than the parent's — a 1x1 mug on the back
+     tile of a 3x1 counter keys to 4 while the counter keys to 6, and the
+     counter's sprite was therefore painted straight over the mug (only its top
+     edge peeked out). The key that goes into the draw list is instead
+     max(own key, parent key + STEP), evaluated up the whole ancestor chain, so:
+
+       • a child always paints after its parent, whatever its tile says;
+       • siblings keep their own back-to-front order (the 1e-6 nudge, which is
+         far smaller than one tile of depth);
+       • STEP stays well under a full depth step (1.0), so the mug still paints
+         *before* the sofa standing in front of the counter and cannot pop
+         through anything that genuinely occludes it.                       */
+  paintKey(o, guard) {
+    const base = this.sortKey(o);
+    if (!o || !o.on) return base;
+    if ((guard || 0) > 8) return base;            /* a broken chain stays put */
+    const parent = this.get(o.on);
+    if (!parent || parent.hidden || parent.id === o.id) return base;
+    const step = 0.05;
+    const pkey = this.paintKey(parent, (guard || 0) + 1);
+    return (base > pkey + step ? base : pkey + step) + base * 1e-6;
+  },
+  /* ---- free seats on a surface ---------------------------------------
+     Two props may not share one seat: the second mug would land exactly on top
+     of the first and they would z-fight. The ideal seat (from the cursor) wins
+     when it is free; otherwise the nearest free tile inside the parent's
+     rotated footprint is used. A parent that is genuinely full (a 1x1 chair)
+     falls back to the requested tile, which is the old behaviour.           */
+  freeSeat(parent, tile, cw, ch, ignoreId) {
+    const fp = this.footprint(parent);
+    const maxX = parent.x + fp.w - (cw | 0 || 1), maxY = parent.y + fp.h - (ch | 0 || 1);
+    const taken = new Set();
+    for (const c of this.children(parent)) {
+      if (ignoreId !== undefined && ignoreId !== null && c.id === ignoreId) continue;
+      taken.add((c.x - parent.x) + ',' + (c.y - parent.y));
+    }
+    const free = (x, y) => !taken.has((x - parent.x) + ',' + (y - parent.y));
+    if (free(tile.x, tile.y)) return { x: tile.x, y: tile.y };
+    let best = null;
+    for (let y = parent.y; y <= maxY; y++) for (let x = parent.x; x <= maxX; x++) {
+      if (!free(x, y)) continue;
+      const d = Math.abs(x - tile.x) + Math.abs(y - tile.y);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    return best ? { x: best.x, y: best.y } : { x: tile.x, y: tile.y };
   }
 };
 /* =====================================================================
@@ -5178,7 +5226,9 @@ const InteractionController = {
       const e = hit[i];
       const o = e && e.o;
       if (!o || o.isNPC || o.isVisitor || !o.id) continue;
-      if (!GridWorld.def(o).stack) continue;         /* only tabletop props */
+      /* only tabletop props — and anything already welded to a surface */
+      const d = GridWorld.def(o);
+      if (!d.stack && !o.on) continue;
       if (Renderer.entryAt(e, sx, sy)) return o;
     }
     return null;
@@ -5205,13 +5255,34 @@ const InteractionController = {
       if (!d.supportsObjects) continue;                /* only real surfaces  */
       const fp = GridWorld.footprint(o);
       const depth = (o.x + fp.w - 1) + (o.y + fp.h - 1);
-      if (!IsoEngine.bandHit(o.x, o.y, fp.w, fp.h, 0, d.h || 24, w.x, w.y)) continue;
+      if (!this.overBody(o, fp, sx, sy, w)) continue;
       if (!best || depth > best.depth ||
           (depth === best.depth && GridWorld.surfaceH(o) > GridWorld.surfaceH(best.o))) {
         best = { o, depth };
       }
     }
     return best ? best.o : null;
+  },
+  /* ---- is the cursor over this piece of furniture's painted body? -----
+     Two tests, or-ed, because neither covers the whole silhouette:
+
+       · the isometric band (the extruded body, front faces included), which is
+         what the pointer actually lands on when it is aimed at the front lip;
+       · the *elevated top plane*: screenToGrid() at the piece's surfH. A click
+         on the back half of a counter's top face — exactly where the mugs and
+         the kettle stand — projects on the floor plane to a point *behind* the
+         footprint, so the band test misses it and the drop was refused on tiles
+         that are visibly part of the counter.                              */
+  overBody(o, fp, sx, sy, w) {
+    const d = GridWorld.def(o);
+    const wp = w || IsoEngine.screenToWorld(sx, sy);
+    if (IsoEngine.bandHit(o.x, o.y, fp.w, fp.h, 0, d.h || 24, wp.x, wp.y)) return true;
+    const lift = GridWorld.surfaceH(o);
+    if (!lift) return false;
+    const g = IsoEngine.screenToGrid(sx, sy, lift);
+    const slack = 0.2;                        /* forgiving on the very edge  */
+    return g.x >= o.x - slack && g.x <= o.x + fp.w + slack &&
+           g.y >= o.y - slack && g.y <= o.y + fp.h + slack;
   },
   /* front-most solid furniture under the cursor that is NOT a usable surface.
      Dropping a prop over that must be refused, rather than silently landing on
@@ -5224,7 +5295,7 @@ const InteractionController = {
       const d = GridWorld.def(o);
       if (!d.solid || d.supportsObjects) continue;
       const fp = GridWorld.footprint(o);
-      if (!IsoEngine.bandHit(o.x, o.y, fp.w, fp.h, 0, d.h || 24, w.x, w.y)) continue;
+      if (!this.overBody(o, fp, sx, sy, w)) continue;
       const depth = (o.x + fp.w - 1) + (o.y + fp.h - 1);
       if (!best || depth > best.depth) best = { o, depth };
     }
@@ -5240,7 +5311,10 @@ const InteractionController = {
     const lift = parent ? GridWorld.surfaceH(parent) : 0;   /* furniture height */
     const g = IsoEngine.screenToGrid(sx, sy, lift);         /* convert on its top plane */
     const tile = parent
-      ? GridWorld.seatTile(parent, g.x, g.y, fp.w, fp.h)
+      /* the ideal seat from the cursor, nudged to the nearest free tile of the
+         same parent so a second mug never lands inside the first one       */
+      ? GridWorld.freeSeat(parent, GridWorld.seatTile(parent, g.x, g.y, fp.w, fp.h),
+          fp.w, fp.h, excludeId)
       : { x: Math.round(g.x - fp.w / 2), y: Math.round(g.y - fp.h / 2) };
     return { x: tile.x, y: tile.y, w: fp.w, h: fp.h, z: lift, parent, blocker };
   },
@@ -5881,7 +5955,7 @@ const Renderer = {
       const def = GridWorld.def(o);
       if (def.floorLayer || o.id === dragId) continue;
       const fp = GridWorld.footprint(o);
-      let z = 0, key = (o.x + fp.w - 1) + (o.y + fp.h - 1);
+      let z = 0, key = GridWorld.paintKey(o);
       let jx = 0, jy = 0;
       if (o.on) {
         const parent = GridWorld.get(o.on);
@@ -5891,7 +5965,6 @@ const Renderer = {
           /* lift by the parent's real surface height, minus how far above its own
              anchor this prop is painted, so it rests exactly on the surface      */
           z = GridWorld.surfaceH(parent) - (def.sit || 0);
-          key += 0.4;
           const hsh = hashStr(o.id);
           jx = (hsh % 7) - 3;
           jy = ((hsh >> 3) % 5) - 2;
@@ -6277,11 +6350,38 @@ const Renderer = {
     if (rx < 0 || ry < 0 || rx >= entry.w * z || ry >= entry.h * z) return false;
     return this.alphaAt(entry, rx, ry) > 150;
   },
+  /* ---- a surface never steals a click from its own prop ----------------
+     A mug welded to a counter is small art sitting on a big sprite, and the
+     counter's opaque top face answers for exactly the pixels the mug occupies.
+     With the painter order fixed the prop is drawn *after* its parent, so the
+     plain front-to-back scan already finds it — this pass keeps that promise
+     explicit (and survives a prop that is drawn early for any other reason)
+     without letting a prop beat something genuinely painted in front of it:
+     it only runs once the parent itself turned out to be the front-most entry. */
+  weldedChildAt(parentObj, sx, sy) {
+    if (!parentObj || !parentObj.id) return null;
+    const hit = this.hit;
+    if (!hit || !hit.length) return null;
+    for (let i = hit.length - 1; i >= 0; i--) {
+      const e = hit[i], o = e && e.o;
+      if (!o || !o.id || o.on !== parentObj.id || o.hidden) continue;
+      if (this.entryAt(e, sx, sy)) return o;
+    }
+    return null;
+  },
   pickAt(sx, sy) {
     const hit = this.hit;
     if (!hit || !hit.length) return null;
     for (let i = hit.length - 1; i >= 0; i--) {
-      if (this.entryAt(hit[i], sx, sy)) return hit[i].o;
+      if (!this.entryAt(hit[i], sx, sy)) continue;
+      const o = hit[i].o;
+      const d = o ? GridWorld.def(o) : null;
+      /* a supporting surface defers to whatever rests on it */
+      if (d && d.supportsObjects) {
+        const child = this.weldedChildAt(o, sx, sy);
+        if (child) return child;
+      }
+      return o;
     }
     return null;
   },
@@ -6623,8 +6723,14 @@ const HUD = {
     const mg = document.getElementById('modeGroup');
     if (mg) for (const b of mg.children) b.classList.toggle('active', b.dataset.mode === m);
     if (this.els.hud) {
-      this.els.hud.style.opacity = m === 'observe' ? '0' : '1';
-      this.els.hud.style.pointerEvents = m === 'observe' ? 'none' : 'auto';
+      /* Observe mode used to fade the footer to opacity 0 *and* switch off its
+         pointer events, which strands a mouse-only player in a room with no UI
+         left to click: the OBSERVE chip that got them there is the only way
+         back. Keep it faint but visible and clickable — the room still reads as
+         a clean, watch-only view, and Esc / DECORATE stay reachable.        */
+      const watching = m === 'observe';
+      this.els.hud.style.opacity = watching ? '0.22' : '1';
+      this.els.hud.style.pointerEvents = 'auto';
     }
     if (this.els.hint) this.els.hint.style.opacity = (m === 'observe' || m === 'photo') ? '0' : '0.75';
     if (m !== 'decorate') this.toggleDrawer(false);

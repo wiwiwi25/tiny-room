@@ -91,17 +91,48 @@ her (tall) hitbox is honoured, so small tabletop things are grabbable while she
 still wins over rugs, sofas and tables — and clicking her directly still opens
 her reaction.
 
+### Painter order for a prop on a surface
+
+A prop welded to a surface sits *inside* its parent's footprint, so its raw
+`(x + y + footprint)` depth key is smaller than the parent's — a 1x1 mug on the
+back tile of a 3x1 counter keys to 4 while the counter keys to 6, and the
+painter's back-to-front order used to draw the counter's sprite straight over
+the mug (only its top edge peeked out; the mug was still there, invisible).
+`GridWorld.paintKey()` is what the draw list is built from now: a child keys to
+`max(own key, parent key + 0.05)`, recursively up the ancestor chain, so
+
+* a welded prop always paints *after* the counter, credenza, sofa or table it
+  rests on — never under it;
+* siblings keep their own back-to-front order (the 1e-6 tie-break is far
+  smaller than one tile of depth);
+* the 0.05 step stays well under a full depth step, so the mug cannot pop
+  through the sofa standing in front of the counter.
+
+Picking follows the same idea: when the front-most opaque entry under the
+cursor is a piece of furniture with `supportsObjects`, `Renderer.pickAt()` first
+offers the click to a prop welded to *that* piece (`Renderer.weldedChildAt()`),
+so the counter can never answer for the mug standing on it.
+
+Dropping is answered by `InteractionController.surfaceHit()`, which tests the
+cursor against both the isometric body *band* and the piece's **elevated top
+plane** (`overBody()`), so every pixel of a counter's top face is a valid drop
+target and not just its front lip; `GridWorld.freeSeat()` then picks the nearest
+*tile of that parent* that no other prop already occupies, instead of refusing
+the drop because the seat under the cursor was taken.
+
 ## Tests
 
-`.smoke.js` runs the game script inside a stubbed DOM with 68 assertions
+`.smoke.js` runs the game script inside a stubbed DOM with 77 assertions
 covering the renderer, the roommate's mind, the poke ladder and her hiss
 lock, per-player grudges, the mood-driven soundtrack, the material foley,
 the four-language UI (every key translated, a live switch that repaints the
 footer, the drawer and her dialogue, the sticky preference and the
-single-row footer), the multi-tile welding of the dining table, prop-vs-
-roommate click priority, the save system, the NPC interaction menu and the
-multiplayer protocol (over an in-process loopback broker with the exact same
-wire format as WebRTC):
+single-row footer), the multi-tile welding of the dining table, the painter
+order that keeps a welded prop in front of its counter/credenza, prop-vs-
+roommate click priority, dropping a prop on the counter, the sofa and the
+dining table, the always-clickable footer, the save system, the NPC
+interaction menu and multiplayer protocol (over an in-process loopback broker
+with the exact same wire format as WebRTC):
 
 ```
 node .smoke.js

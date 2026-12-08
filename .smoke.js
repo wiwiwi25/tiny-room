@@ -2470,6 +2470,211 @@ test('hijack: poking her past the end of the ladder arms it from play', () => ru
   'PASS firedAfter=' + firedAt + ' pokes (' + hisses + ' hisses) fedUpShortcut=' + fedUp;
 `));
 
+test('drop: props land on the counter, the sofa and the dining table', () => run(`
+  ${freshRoom}
+  ${aimAtSrc}
+  const rows = [], bad = [];
+  for (const host of ['coffeeStation', 'sofa', 'diningTable']) {
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    NPCAgent.tileX = 0; NPCAgent.tileY = 10; NPCAgent.fx = 0.5; NPCAgent.fy = 10.5;
+    InteractionController.setMode('decorate'); InteractionController.reset();
+    /* the counter and the credenza stand on a wall in the real room; put this
+       one in the middle so the fixture is about geometry, not the wall       */
+    const h = GridWorld.add(host, 4, 4, 0);
+    window.__t += 16; App.loop(window.__t);
+    const e = Renderer.hit.find(x => x.o && x.o.id === h.id);
+    const fp = GridWorld.footprint(h);
+    const surfH = GridWorld.surfaceH(h);
+    /* every pixel of the *top face* must answer as this surface — including the
+       back-half pixels that the old band-only test said 'no' to (that is what
+       made dropping a mug next to the kettle impossible)                     */
+    let topFace = 0, bandMiss = 0, aim = null;
+    for (let ry = 0.05; ry < 0.99; ry += 0.06) {
+      for (let rx = 0.05; rx < 0.99; rx += 0.05) {
+        const p = Renderer.toScreen(e.wx + e.w * rx, e.wy + e.h * ry);
+        const g = IsoEngine.screenToGrid(p.x, p.y, surfH);
+        if (g.x < h.x || g.x > h.x + fp.w || g.y < h.y || g.y > h.y + fp.h) continue;
+        topFace++;
+        const w = IsoEngine.screenToWorld(p.x, p.y);
+        const band = IsoEngine.bandHit(h.x, h.y, fp.w, fp.h, 0, FURN[host].h || 24, w.x, w.y);
+        if (!band) bandMiss++;
+        if (!aim) aim = p;                         /* the back edge, where props sit */
+        const got = InteractionController.surfaceHit(p.x, p.y);
+        if (!got || got.id !== h.id) bad.push(host + ':miss@' + rx.toFixed(2) + ',' + ry.toFixed(2));
+      }
+    }
+    if (topFace < 5) bad.push(host + ':noTopFacePixels');
+    /* the surface test is an OR of the band and the elevated top plane: the band
+       alone must never be the only answer, or a tall piece whose band clipping
+       misses its own back edge becomes a dead drop zone                      */
+    const topBug = topFace ? InteractionController.overBody(h, fp, aim.x, aim.y, { x: 999, y: 999 }) : false;
+    if (!topBug) bad.push(host + ':topPlaneNotUsed');
+    /* and the floor two tiles in front of it is not part of the furniture */
+    if (topFace) {
+      const front = Renderer.toScreen(h.x - 1, h.y + fp.h + 2);
+      const s = InteractionController.surfaceHit(front.x, front.y);
+      if (s && s.id === h.id) bad.push(host + ':frontOverreaches');
+    }
+    /* drawer -> click, on the top face */
+    const spot = aim || aimAt(h.id);
+    InteractionController.spawn('mug');
+    InteractionController.onMove(spot.x, spot.y);
+    const ghostOn = InteractionController.ghost.surfaceId === h.id;
+    const ghostOk = InteractionController.ghost.valid === true;
+    const lift = InteractionController.ghost.z;
+    InteractionController.onDown(spot.x, spot.y, {});
+    const mug = GridWorld.findAll('mug').pop();
+    const welded = !!mug && mug.on === h.id;
+    const inside = !!mug && mug.x >= h.x && mug.y >= h.y && mug.x < h.x + fp.w && mug.y < h.y + fp.h;
+    /* a second prop aimed at the same pixels must find a free seat, never the
+       exact (on, ox, oy) the first one already occupies                        */
+    InteractionController.spawn('mug');
+    InteractionController.onMove(spot.x, spot.y);
+    InteractionController.onDown(spot.x, spot.y, {});
+    const two = GridWorld.findAll('mug');
+    const seats = new Set(two.filter(o => o.on === h.id).map(o => o.ox + ',' + o.oy));
+    const spread = two.length === 2 && (fp.w * fp.h === 1 || seats.size === 2);
+    /* and dragging an already existing prop onto the same top face works too */
+    const loose = GridWorld.add('kettle', 9, 9, 0);
+    window.__t += 16; App.loop(window.__t);
+    const from = aimAt(loose.id, 0.6);
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => loose;
+    InteractionController.onDown(from.x, from.y, {});
+    InteractionController.onMove(spot.x, spot.y);
+    const dragOn = InteractionController.ghost.surfaceId === h.id && InteractionController.ghost.valid;
+    InteractionController.onUp(spot.x, spot.y);
+    InteractionController.pick = realPick;
+    const dragWelded = loose.on === h.id;
+    const ok = ghostOn && ghostOk && lift === surfH && welded && inside &&
+      spread && dragOn && dragWelded;
+    rows.push(host + '[topFace=' + topFace + ' bandMissed=' + bandMiss + ' ghost=' + ghostOn + '/' + ghostOk +
+      ' lift=' + lift + '/' + surfH + ' welded=' + welded + ' inside=' + inside +
+      ' seats=' + [...seats].join('|') + ' dragWelded=' + dragWelded + ']');
+    if (!ok) bad.push(host + ':FAIL');
+  }
+  if (bad.length) throw new Error('bad=[' + bad.join(' | ') + '] rows=[' + rows.join(' ') + ']');
+  'PASS ' + rows.join(' ');
+`));
+
+test('hud: the footer stays visible and clickable in every mode', () => run(`
+  const hud = document.getElementById('hud');
+  const snap = () => (hud.style.opacity === '' ? '?' : hud.style.opacity) + '/' +
+    (hud.style.pointerEvents === '' ? '?' : hud.style.pointerEvents);
+  InteractionController.setMode('decorate');
+  const dec = snap();
+  InteractionController.setMode('observe');
+  const obs = snap();
+  InteractionController.setMode('photo');
+  const photo = snap();
+  InteractionController.setMode('decorate');
+  const back = snap();
+  const alpha = s => parseFloat(s.split('/')[0]);
+  const live = s => s.split('/')[1] === 'auto';
+  const ok = alpha(dec) === 1 && alpha(obs) > 0.1 && alpha(obs) < 1 && live(obs) &&
+    alpha(photo) === 1 && alpha(back) === 1 && live(back) &&
+    HUD.els.hud === hud;
+  if (!ok) throw new Error('decorate=' + dec + ' observe=' + obs + ' photo=' + photo +
+    ' back=' + back + ' wired=' + (HUD.els.hud === hud));
+  'PASS decorate=' + dec + ' observe=' + obs + ' photo=' + photo + ' back=' + back;
+`));
+
+
+/* ---- props on a counter / credenza: visible, clickable, droppable ------- */
+test('depth(stack) every welded prop paints after the surface it rests on', () => run(`
+  Apartment.build();
+  InteractionController.reset();
+  window.__t += 16; App.loop(window.__t);
+  const order = Renderer.sprites.filter(e => e.o && e.o.id).map(e => e.o.id);
+  const idx = id => order.indexOf(id);
+  const welded = GridWorld.objects.filter(o => !o.hidden && o.on);
+  /* the counter/credenza bug: a prop on a BACK tile keyed lower than its
+     parent, so the parent's sprite was painted over it */
+  const buried = welded.filter(o => {
+    const p = GridWorld.get(o.on);
+    return p && !p.hidden && idx(o.id) < idx(p.id);
+  }).map(o => o.type + '<' + GridWorld.get(o.on).type);
+  const notDrawn = welded.filter(o => idx(o.id) < 0).map(o => o.type + ':missing');
+  const keys = welded.map(o => o.type + '@' + GridWorld.paintKey(o).toFixed(3));
+  /* and the fix must not push a mug through the sofa standing in front of the
+     counter: the child still sorts before anything a whole tile deeper      */
+  const st = GridWorld.find('coffeeStation');
+  const sofa = GridWorld.find('sofa');
+  const mug = GridWorld.allChildren(st)[0];
+  const occluder = GridWorld.sortKey(sofa) > GridWorld.sortKey(st) &&
+    GridWorld.paintKey(sofa) > GridWorld.paintKey(mug);
+  /* back-to-front among siblings survives (smaller base key paints first) */
+  const station = GridWorld.allChildren(st).slice().sort((a, b) => idx(a.id) - idx(b.id));
+  const siblingOk = station.every((o, i) => !i || GridWorld.sortKey(station[i - 1]) <= GridWorld.sortKey(o));
+  const ok = welded.length >= 8 && !buried.length && !notDrawn.length && occluder && siblingOk;
+  if (!ok) throw new Error('welded=' + welded.length + ' buried=[' + buried.concat(notDrawn).join(',') +
+    '] occluder=' + occluder + ' siblings=' + siblingOk + ' order=[' + station.map(o => o.type).join('>') +
+    '] keys=[' + keys.join(' ') + ']');
+  'PASS welded=' + welded.length + ' parentsFirst order=[' + station.map(o => o.type).join('>') +
+    '] occluder=' + occluder + ' keys=[' + keys.join(' ') + ']';
+`));
+
+test('pick: a prop on the counter/credenza wins over the surface it rests on', () => run(`
+  /* every sprite counts as opaque: picking is then pure draw order + bounds */
+  const opaque = {
+    clearRect() {}, drawImage() {},
+    getImageData() { const d = new Uint8ClampedArray(4); d[3] = 255; return { data: d }; }
+  };
+  const ctx0 = Renderer._pickCtx;
+  Renderer._pickCtx = opaque;
+  const pointOf = (o, fx, fy) => {
+    const e = Renderer.hit.find(x => x.o && x.o.id === o.id);
+    if (!e) return null;
+    return Renderer.toScreen(e.wx + e.w * (fx === undefined ? 0.5 : fx),
+      e.wy + e.h * (fy === undefined ? 0.5 : fy));
+  };
+  const rows = [], bad = [];
+  /* --- one prop alone on a surface: the exact cell from the screenshot --- */
+  for (const [host, prop, ox, oy] of [['coffeeStation', 'mug', 0, 0], ['credenza', 'bookStack', 0, 0]]) {
+    GridWorld.objects.length = 0; GridWorld.nextId = 1;
+    NPCAgent.tileX = 0; NPCAgent.tileY = 10; NPCAgent.fx = 0.5; NPCAgent.fy = 10.5;
+    InteractionController.setMode('decorate'); InteractionController.reset();
+    const h = GridWorld.add(host, 4, 4, 0);
+    const it = GridWorld.add(prop, h.x + ox, h.y + oy, 0, { on: h.id });
+    window.__t += 16; App.loop(window.__t);
+    const p = pointOf(it);
+    const picked = p ? Renderer.pickAt(p.x, p.y) : null;
+    const realPick = InteractionController.pick;
+    InteractionController.pick = () => picked;
+    InteractionController.onDown(p.x, p.y, {});
+    const dragged = InteractionController.drag && InteractionController.drag.id;
+    InteractionController.drag = null; InteractionController.clearGhost();
+    InteractionController.pick = realPick;
+    /* the host's own front face must still answer as the host */
+    const lip = pointOf(h, 0.5, 0.94);
+    const own = lip ? Renderer.pickAt(lip.x, lip.y) : null;
+    const ok = picked && picked.id === it.id && dragged === it.id && own && own.id === h.id;
+    rows.push(prop + '@' + host + '>' + (picked ? picked.type : 'null') + '/drag=' + dragged +
+      '/lip=' + (own ? own.type : 'null') + (ok ? ':ok' : ':BAD'));
+    if (!ok) bad.push(rows[rows.length - 1]);
+  }
+  /* --- the whole preset: no prop ever answers with its own surface ------ */
+  Apartment.build();
+  InteractionController.reset();
+  window.__t += 16; App.loop(window.__t);
+  const welded = GridWorld.objects.filter(o => !o.hidden && o.on);
+  for (const prop of welded) {
+    const p = pointOf(prop);
+    const picked = p ? Renderer.pickAt(p.x, p.y) : null;
+    if (!picked) { bad.push(prop.type + '>null'); continue; }
+    /* a prop may be occluded by whatever is genuinely painted in front of it
+       (the headless stub cannot model per-pixel transparency), but its own
+       supporting surface — or any surface — must never answer for it        */
+    if (picked.id === prop.on) bad.push(prop.type + '>parent:' + picked.type);
+    else if (GridWorld.def(picked).supportsObjects) bad.push(prop.type + '>surface:' + picked.type);
+  }
+  rows.push('presetProps=' + welded.length);
+  Renderer._pickCtx = ctx0;
+  if (bad.length) throw new Error('missed=[' + bad.join(' | ') + '] all=[' + rows.join(' ') + ']');
+  'PASS ' + rows.join(' ');
+`));
+
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');
