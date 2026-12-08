@@ -2171,6 +2171,305 @@ test('pick: a stackable prop beside the roommate answers as a prop, not a poke',
   'PASS grabbed=' + plate.type + ' poked=' + poked + ' sofaIgnored=' + sofaIsNotProp;
 `));
 
+/* ---- CURSOR HIJACK: at maximum anger the mouse is confiscated ---------
+   The ladder is [15,45,60] seconds per offence, the timer runs in *sim* time
+   (so a paused room pauses the punishment), every gesture is refused while
+   she holds it, and the release drops her irritation below the arming
+   threshold so the punishment cannot chain into itself.                  */
+test('hijack: max anger takes the cursor for 15s, then 45s, then 60s', () => run(`
+  SaveSystem.resetAll(false);
+  CursorHijack.reset();
+  InteractionController.setMode('decorate');
+  const badge = document.getElementById('hijackBadge');
+  const timeEl = document.getElementById('hijackTime');
+  const rel = MemorySystem.relationship;
+  const sim = (secs) => { for (let acc = 0; acc < secs - 1e-9; acc += 0.05) App.step(0.05); };
+  /* a grumpy-but-not-furious roommate keeps her hands to herself */
+  rel.irritation = 0.4;
+  sim(0.2);
+  const calm = !CursorHijack.active && CursorHijack.count === 0 && !badge.classList.contains('show');
+  /* offence one: 15 seconds */
+  rel.irritation = 1;
+  sim(0.1);
+  const first = CursorHijack.active && CursorHijack.duration === 15 && CursorHijack.count === 1 &&
+    CursorHijack.secondsLeft() === 15;
+  const badgeOn = badge.classList.contains('show') && /15/.test(String(timeEl.textContent)) &&
+    String(timeEl.textContent) === I18N.t('hijack.time', { time: 15 });
+  const spoke = String(CursorHijack.line) === String(NPCAgent.bubble) && String(CursorHijack.line).length > 0;
+  const logged = MemorySystem.events.some(e => e && e.kind === 'hijack' &&
+    e.text === I18N.t('mem.hijacked', { time: 15 }));
+  /* the countdown only moves in sim time */
+  sim(4);
+  const ticking = Math.abs(CursorHijack.secondsLeft() - 11) <= 1 && CursorHijack.active;
+  /* it runs out: pointer back, badge gone, irritation below the threshold */
+  sim(12);
+  const released = !CursorHijack.active && !badge.classList.contains('show') &&
+    InteractionController.cursor !== 'none' && CursorHijack.secondsLeft() === 0;
+  const soothed = rel.irritation <= CursorHijack.RESET_TO + 1e-9 && rel.irritation > 0.68 &&
+    rel.irritation < CursorHijack.THRESHOLD;
+  const soothedAt = rel.irritation.toFixed(2);
+  const loggedBack = MemorySystem.events.some(e => e && e.kind === 'hijack' &&
+    e.text === I18N.t('mem.cursorBack'));
+  /* the grace period keeps a still-furious roommate from re-arming at once */
+  rel.irritation = 1;
+  CursorHijack.cool = CursorHijack.COOL;      /* what a fresh release sets */
+  App.step(0.05);
+  const held = !CursorHijack.active && CursorHijack.count === 1;
+  /* offence two: 45 seconds, once the grace has run out */
+  sim(1.8);
+  const second = CursorHijack.active && CursorHijack.duration === 45 && CursorHijack.count === 2 &&
+    /45/.test(String(CursorHijack.line));
+  /* offence three: a full minute, and it stays a minute */
+  CursorHijack.left = 0.01; sim(0.2);
+  rel.irritation = 1; sim(2);
+  const third = CursorHijack.active && CursorHijack.duration === 60 && CursorHijack.count === 3;
+  CursorHijack.left = 0.01; sim(0.2);
+  rel.irritation = 1; sim(2);
+  const fourth = CursorHijack.duration === 60 && CursorHijack.count === 4;
+  const ladder = CursorHijack.durationFor(1) === 15 && CursorHijack.durationFor(2) === 45 &&
+    CursorHijack.durationFor(3) === 60 && CursorHijack.durationFor(9) === 60;
+  const lastLine = String(CursorHijack.line || '').slice(0, 18);
+  CursorHijack.reset();
+  const ok = calm && first && badgeOn && spoke && logged && ticking && released && soothed &&
+    loggedBack && held && second && third && fourth && ladder;
+  if (!ok) throw new Error('calm=' + calm + ' first=' + first + ' badge=' + badgeOn + '(' +
+    timeEl.textContent + ') spoke=' + spoke + ' log=' + logged + ' tick=' + ticking +
+    ' released=' + released + ' soothed=' + soothed + '[' + rel.irritation.toFixed(3) + '] back=' +
+    loggedBack + ' held=' + held + ' second=' + second + '(' + CursorHijack.duration + '/' +
+    CursorHijack.count + ') third=' + third + ' fourth=' + fourth + ' ladder=' + ladder);
+  'PASS ladder=15>45>60>60 grace=' + CursorHijack.COOL + 's soothed=' + soothedAt +
+    ' lines=' + JSON.stringify(lastLine);
+`));
+/* ---- HIJACK: your gestures are refused while she holds the cursor -----
+   onDown answers with a taunt instead of a reaction, hover is dead, the
+   pointer is literally gone (the stolen sprite is drawn in her fist), a drag
+   in progress is dropped and the drawer cannot be used. Once she hands it
+   back, every one of those paths works again.                            */
+test('hijack: a confiscated cursor refuses clicks, drags and the drawer', () => run(`
+  SaveSystem.resetAll(false);
+  CursorHijack.reset();
+  InteractionController.enabled = true;
+  InteractionController.setMode('decorate');
+  InteractionController.reset();
+  window.__t = (window.__t || 0) + 16;
+  App.loop(window.__t);
+  const canvas = document.getElementById('game');
+  const rel = MemorySystem.relationship;
+  const mug = GridWorld.objects.find(o => o.type === 'mug');
+  /* a drag already in your hand is dropped the moment she acts */
+  InteractionController.drag = { id: mug.id, x0: mug.x, y0: mug.y, rot: 0, on0: null };
+  InteractionController.ghost.show = true;
+  rel.irritation = 1;
+  const started = CursorHijack.start();
+  const dropped = InteractionController.drag === null && InteractionController.ghost.show === false;
+  const hidden = canvas.style.cursor === 'none' && InteractionController.cursor === 'none';
+  /* clicks reach her as a taunt, never as a reaction */
+  const reactions = InteractionUI.reactionCount;
+  InteractionController.onDown(640, 400, {});
+  const refused = CursorHijack.blocked === 1 && InteractionUI.reactionCount === reactions;
+  const taunted = String(NPCAgent.bubble).length > 0;
+  const deadHover = InteractionController.updateHover(640, 400) === 'none' &&
+    InteractionController.hover.id === null && InteractionController.hover.npc === false;
+  InteractionController.onMove(620, 380);
+  const noGhost = InteractionController.ghost.show === false;
+  /* the drawer is not a way around it */
+  const before = GridWorld.objects.length;
+  InteractionController.spawn('stool');
+  const noSpawn = !InteractionController.pending && GridWorld.objects.length === before;
+  /* not even a stale ghost that was floating when she took the mouse */
+  InteractionController.pending = { type: 'stool', rot: 0 };
+  InteractionController.dropNew();
+  const noDrop = GridWorld.objects.length === before && CursorHijack.blocked === 3;
+  InteractionController.pending = null;
+  const refusedThree = CursorHijack.blocked === 3;
+  /* she hands it back: pointer, clicks and the drawer all return */
+  CursorHijack.left = 0.01;
+  App.step(0.05);
+  const back = !CursorHijack.active && canvas.style.cursor === 'default' &&
+    InteractionController.cursor === 'default';
+  const realPick = InteractionController.pick;
+  Renderer.hit.length = 0;
+  InteractionController.pick = () => NPC_PICK;
+  const pokedBefore = InteractionUI.reactionCount;
+  InteractionController.onDown(640, 400, {});
+  const poked = InteractionUI.reactionCount === pokedBefore + 1;
+  InteractionController.onUp(640, 400);
+  InteractionController.pick = realPick;
+  InteractionController.spawn('stool');
+  const spawns = !!InteractionController.pending && InteractionController.pending.type === 'stool';
+  const refusedTotal = CursorHijack.blocked;
+  InteractionController.pending = null;
+  InteractionController.ghost.show = false;
+  InteractionController.drag = null;
+  InteractionUI.close();
+  CursorHijack.reset();
+  const ok = !!started && dropped && hidden && refused && taunted && deadHover && noGhost &&
+    noSpawn && noDrop && refusedThree && back && poked && spawns;
+  if (!ok) throw new Error('start=' + (!!started) + ' dropped=' + dropped + ' hidden=' + hidden +
+    ' refused=' + refused + '(' + CursorHijack.blocked + ') taunt=' + taunted + '(' +
+    JSON.stringify(String(NPCAgent.bubble).slice(0, 20)) + ') hover=' + deadHover + ' ghost=' +
+    noGhost + ' spawn=' + noSpawn + ' drop=' + noDrop + ' three=' + refusedThree + ' back=' +
+    back + '(' + canvas.style.cursor + ') poke=' + poked + ' spawnLater=' + spawns);
+  'PASS refused=' + refusedTotal + ' cursor=none back=' + canvas.style.cursor +
+    ' pokeAfter=' + poked;
+`));
+
+
+
+/* ---- HIJACK: the rung of the ladder outlives the session -------------
+   `mind.hijackCount` rides inside the save, clamped on both write and read,
+   and a payload from before the feature keeps whatever rung it had.      */
+test('hijack: the offence count survives a save and is clamped', () => run(`
+  SaveSystem.resetAll(false);
+  CursorHijack.reset();
+  CursorHijack.count = 3;
+  const saved = SaveSystem.save();
+  const inSave = JSON.parse(localStorage.getItem(SaveSystem.KEY)).mind.hijackCount === 3;
+  CursorHijack.reset();
+  const loaded = SaveSystem.load();
+  const kept = CursorHijack.count === 3;
+  /* a hand-edited save cannot push the ladder past the last rung */
+  const raw = JSON.parse(localStorage.getItem(SaveSystem.KEY));
+  raw.mind.hijackCount = 999;
+  localStorage.setItem(SaveSystem.KEY, JSON.stringify(raw));
+  SaveSystem.load();
+  const clampedHigh = CursorHijack.count === 99;
+  raw.mind.hijackCount = -40;
+  localStorage.setItem(SaveSystem.KEY, JSON.stringify(raw));
+  SaveSystem.load();
+  const clampedLow = CursorHijack.count === 0;
+  /* an older payload with no field at all keeps the rung we already had */
+  delete raw.mind.hijackCount;
+  localStorage.setItem(SaveSystem.KEY, JSON.stringify(raw));
+  CursorHijack.count = 2;
+  SaveSystem.load();
+  const legacy = CursorHijack.count === 2;
+  const nextIsLong = CursorHijack.durationFor(CursorHijack.count + 1) === 60;
+  /* a fresh flat starts the ladder over and hands the pointer back */
+  CursorHijack.active = true;
+  SaveSystem.resetAll(false);
+  const wiped = CursorHijack.count === 0 && !CursorHijack.active &&
+    CursorHijack.secondsLeft() === 0 &&
+    !document.getElementById('hijackBadge').classList.contains('show');
+  const ok = saved && inSave && loaded && kept && clampedHigh && clampedLow && legacy &&
+    nextIsLong && wiped;
+  if (!ok) throw new Error('saved=' + saved + ' inSave=' + inSave + ' loaded=' + loaded +
+    ' kept=' + kept + ' high=' + clampedHigh + ' low=' + clampedLow + ' legacy=' + legacy +
+    ' next=' + nextIsLong + ' wiped=' + wiped);
+  'PASS count=' + CursorHijack.count + ' clamp=99/0 reset=' + wiped + ' nextOffence=60s';
+`));
+
+/* ---- HIJACK over the wire: a visitor watches, never loses control -----
+   The host broadcasts {t:'cursor_hijack', targetId, duration}; everybody
+   else draws her carrying the cursor and sees the countdown, but only the
+   victim's own machine refuses input. A late joiner hydrates the seconds
+   that are left, and a stale packet never restarts a local confiscation. */
+test('hijack: the room is told, and a visitor only watches', () => run(`
+  SaveSystem.resetAll(false);
+  CursorHijack.reset();
+  InteractionController.enabled = true;
+  InteractionController.setMode('decorate');
+  const real = { net: Multiplayer.net, active: Multiplayer.active, mode: Multiplayer.mode,
+    selfId: Multiplayer.selfId };
+  const sent = [];
+  Multiplayer.active = true; Multiplayer.mode = 'host'; Multiplayer.selfId = 'host-1';
+  Multiplayer.net = { broadcast: (msg) => sent.push(msg), toGuest: () => {} };
+  MemorySystem.relationship.irritation = 1;
+  CursorHijack.start();
+  const packet = sent.filter(msg => msg && msg.t === 'cursor_hijack')[0];
+  const wire = !!packet && packet.duration === 15 && packet.targetId === 'host-1' &&
+    packet.from === 'host-1';
+  /* a visitor's copy: it draws and counts down, but blocks nothing here */
+  CursorHijack.reset();
+  MemorySystem.relationship.irritation = 0.3;
+  Multiplayer.onData({ t: 'cursor_hijack', from: 'guest-9', targetId: 'guest-9', duration: 45 }, null);
+  const watching = !!CursorHijack.remote && CursorHijack.remote.targetId === 'guest-9' &&
+    Math.abs(CursorHijack.remote.left - 45) < 1e-9 && CursorHijack.visible() === true &&
+    CursorHijack.blocks() === false;
+  const badge = document.getElementById('hijackBadge').classList.contains('show') &&
+    /45/.test(String(document.getElementById('hijackTime').textContent));
+  Renderer.hit.length = 0;
+  const blockedBefore = CursorHijack.blocked;
+  InteractionController.onDown(640, 400, {});
+  InteractionController.onUp(640, 400);
+  const notMine = CursorHijack.blocked === blockedBefore;
+  App.step(0.2);
+  const counts = !!CursorHijack.remote && CursorHijack.remote.left < 45;
+  CursorHijack.remote.left = 0.02;
+  App.step(0.05);
+  const gone = CursorHijack.remote === null &&
+    !document.getElementById('hijackBadge').classList.contains('show');
+  /* our own confiscation always wins over an incoming packet */
+  MemorySystem.relationship.irritation = 1;
+  CursorHijack.start();
+  const ownFirst = CursorHijack.active && CursorHijack.duration === 15 && CursorHijack.count === 1;
+  Multiplayer.applyCursorHijack({ from: 'guest-9', targetId: 'guest-9', duration: 60 });
+  const noClobber = CursorHijack.duration === 15 && CursorHijack.count === 1;
+  /* a late joiner inherits the seconds that are left, not a fresh timer */
+  const snap = Multiplayer.roomSnapshot();
+  const inSnap = !!snap.hijack && snap.hijack.duration === 15 &&
+    snap.hijack.targetId === 'host-1' && snap.hijack.left > 0;
+  CursorHijack.reset();
+  Multiplayer.applyRoomSnapshot(Object.assign({}, snap,
+    { hijack: { targetId: 'host-1', duration: 45, left: 30 } }));
+  const inherited = !!CursorHijack.remote && CursorHijack.remote.targetId === 'host-1' &&
+    Math.round(CursorHijack.remote.left) === 30 && CursorHijack.blocks() === false;
+  Multiplayer.net = real.net; Multiplayer.active = real.active; Multiplayer.mode = real.mode;
+  Multiplayer.selfId = real.selfId;
+  CursorHijack.reset();
+  SaveSystem.resetAll(false);
+  const ok = wire && watching && badge && notMine && counts && gone && ownFirst && noClobber &&
+    inSnap && inherited;
+  if (!ok) throw new Error('wire=' + wire + '(' + JSON.stringify(packet) + ') watching=' +
+    watching + ' badge=' + badge + ' local=' + notMine + ' counts=' + counts + ' gone=' + gone +
+    ' own=' + ownFirst + ' clobber=' + noClobber + ' snap=' + inSnap + ' inherit=' + inherited);
+  'PASS wire=' + packet.duration + 's target=' + packet.targetId + ' lateJoin=' + 30 + 's';
+`));
+
+/* ---- HIJACK: it really does fire from play, not just from a setter -----
+   Nobody in this test ever writes `CursorHijack.*`: she is simply poked
+   past the end of her patience ladder, and the room notices on the next sim
+   step. The stage-3 "fed up" shortcut is checked as a pure predicate.    */
+test('hijack: poking her past the end of the ladder arms it from play', () => run(`
+  SaveSystem.resetAll(false);
+  CursorHijack.reset();
+  InteractionUI.close();
+  InteractionUI.pokes = 0; InteractionUI.hisses = 0; InteractionUI.reactionCount = 0;
+  InteractionUI.pokeCombo = 0; InteractionUI.pokeAtS = -999; InteractionUI.pokeLockUntil = 0;
+  const rel = MemorySystem.relationship;
+  rel.friendship = 0.62; rel.irritation = 0.04; rel.trust = 0.5;
+  let firedAt = 0, hisses = 0, pokes = 0;
+  for (let i = 0; i < 60; i++) {
+    InteractionUI.pokeLockUntil = 0;                 /* tap straight through the lock */
+    InteractionUI.pokeAtS = SimulationClock.elapsed; /* keep the combo alive          */
+    const r = InteractionUI.react();
+    pokes++;
+    if (r.kind === 'hiss') hisses++;
+    App.step(0.05);                                  /* the room notices by itself    */
+    if (CursorHijack.active) { firedAt = pokes; break; }
+  }
+  const fired = CursorHijack.active && firedAt > 0 && CursorHijack.duration === 15 &&
+    CursorHijack.count === 1;
+  const angryFirst = rel.irritation >= CursorHijack.THRESHOLD || CursorHijack.active;
+  /* the Fed Up shortcut: stage 3 arms at 0.9 instead of 0.95 */
+  const realStage = MemorySystem.stage;
+  MemorySystem.stage = 3; rel.irritation = 0.92;
+  const fedUp = CursorHijack.armed() === true;
+  rel.irritation = 0.7;
+  const notYet = CursorHijack.armed() === false;
+  MemorySystem.stage = 1; rel.irritation = 0.92;
+  const stageOne = CursorHijack.armed() === false;
+  MemorySystem.stage = realStage;
+  CursorHijack.reset();
+  InteractionUI.close();
+  SaveSystem.resetAll(false);
+  const ok = fired && angryFirst && fedUp && notYet && stageOne && hisses >= 3;
+  if (!ok) throw new Error('fired=' + fired + ' at=' + firedAt + '/' + pokes + ' hisses=' +
+    hisses + ' angry=' + angryFirst + ' fedUp=' + fedUp + ' notYet=' + notYet + ' stage1=' +
+    stageOne);
+  'PASS firedAfter=' + firedAt + ' pokes (' + hisses + ' hisses) fedUpShortcut=' + fedUp;
+`));
+
 console.log(results.join('\n'));
 const fails = results.filter(r => r.startsWith('FAIL'));
 console.log('\n' + (results.length - fails.length) + '/' + results.length + ' passed');

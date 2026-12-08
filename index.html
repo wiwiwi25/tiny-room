@@ -61,6 +61,26 @@
   #startLangs{display:flex; align-items:center; justify-content:center; gap:6px; margin:12px 0 0;}
   #startLangs .label{font-size:9px; letter-spacing:1.2px; opacity:.66;}
 
+  /* ---------- Cursor hijack badge ---------------------------------------
+     While she has confiscated the mouse this sits over the room and counts
+     down, so the sentence she shouts and the punishment it describes agree.
+     `cursor:none` lives on the canvas itself (see CursorHijack), never here,
+     so the badge stays readable while your pointer has vanished.          */
+  #hijackBadge{
+    position:fixed; left:50%; top:12px; transform:translate(-50%,-10px);
+    display:flex; align-items:center; gap:8px; padding:6px 11px 5px; z-index:60;
+    font-size:10.5px; letter-spacing:.7px; text-transform:uppercase; color:#ffd9cf;
+    border-color:#c1685a; opacity:0; pointer-events:none;
+    transition:opacity .16s, transform .16s;
+  }
+  #hijackBadge.show{opacity:1; transform:translate(-50%,0);}
+  #hijackBadge .dot{
+    width:6px; height:6px; border-radius:50%; background:#e0604b;
+    box-shadow:0 0 6px #e0604b; animation:hijackPulse .9s steps(2,end) infinite;
+  }
+  @keyframes hijackPulse{0%,49%{opacity:1;} 50%,100%{opacity:.22;}}
+  #hijackTime{font-size:12px; color:var(--amber); letter-spacing:.4px;}
+
   /* ---------- Drawer ----------------------------------------------------
      Anchored 96px off the bottom of the viewport and re-measured against the
      real HUD height by HUD.anchorPanels() (the footer wraps on narrow
@@ -293,6 +313,11 @@
 </div>
 
 <div id="speech"></div>
+<div id="hijackBadge" class="pixel-panel" role="status" aria-live="polite" data-i18n-aria="hijack.badge">
+  <span class="dot"></span>
+  <span id="hijackLabel" data-i18n="hijack.badge">CURSOR CONFISCATED</span>
+  <b id="hijackTime">15s</b>
+</div>
 <button id="npcChip" class="px-btn tiny" data-i18n="npc.interact" data-i18n-title="npc.interact" data-i18n-aria="npc.interact">INTERACT</button>
 <div id="npcMenu" class="pixel-panel" data-i18n-aria="npc.panelAlt" aria-label="Roommate interactions">
   <div class="npc-head"><canvas class="npc-avatar" id="npcAvatar" width="46" height="60"></canvas><div><h3 id="npcTitle" data-i18n="npc.title">ROOMMATE</h3><div class="npc-sub" id="npcStatus">at home · chill</div></div></div>
@@ -1708,6 +1733,70 @@ Object.assign(I18N_TEXT.zh, {
   'toast.noPeer': '没有点对点网络 — 这个房间只在本机运行。',
   'toast.noCodes': '这台设备的房间码用完了。',
   'npc.friends': '看啊 — 已经有朋友了。'
+});
+
+/* ---- the cursor hijack: at maximum anger she takes the mouse away ----
+   Pools of lines for the three rungs of the ladder, the taunt a blocked
+   click earns, and the two-sentence memory-log footprint. Same keys in
+   all four languages, so the completeness test guards the escalation. */
+Object.assign(I18N_TEXT.en, {
+  'hijack.badge': 'Cursor confiscated', 'hijack.time': '{time}s',
+  'hijack.start': ["That's it — I'm confiscating your cursor!",
+    'Nope. Mouse privileges: revoked.', 'You have lost cursor privileges.'],
+  'hijack.mid': ['You lost mouse privileges for {time} seconds!',
+    'Second offence. {time} seconds without a cursor.', 'Again? {time} seconds in timeout.'],
+  'hijack.long': ['One full minute in timeout!', 'A whole minute. Think about it.',
+    'Sixty seconds. No cursor, no excuses.'],
+  'hijack.return': ['Fine. Here is your cursor back.', 'Take it. Gently.',
+    'Returned. Do not make me do that again.'],
+  'hijack.taunt': ['No. It is mine right now.', 'Click all you want — I have it.',
+    'Not your mouse. Not right now.', 'You can stop clicking.'],
+  'hijack.back': 'Your cursor is back.',
+  'mem.hijacked': 'Confiscated the cursor for {time}s.',
+  'mem.cursorBack': 'Gave the cursor back.'
+});
+Object.assign(I18N_TEXT.es, {
+  'hijack.badge': 'Cursor confiscado', 'hijack.time': '{time} s',
+  'hijack.start': ['¡Ya está — te confisco el cursor!',
+    'No. Privilegios de ratón: retirados.', 'Has perdido el privilegio del cursor.'],
+  'hijack.mid': ['¡Has perdido el ratón durante {time} segundos!',
+    'Segunda vez. {time} segundos sin cursor.', '¿Otra vez? {time} segundos de castigo.'],
+  'hijack.long': ['¡Un minuto entero de castigo!', 'Un minuto completo. Piénsalo.',
+    'Sesenta segundos. Sin cursor y sin excusas.'],
+  'hijack.return': ['Vale. Aquí tienes tu cursor.', 'Tómalo. Con cuidado.',
+    'Devuelto. No me hagas repetirlo.'],
+  'hijack.taunt': ['No. Ahora es mío.', 'Haz clic todo lo que quieras — lo tengo yo.',
+    'No es tu ratón. Ahora no.', 'Puedes dejar de hacer clic.'],
+  'hijack.back': 'Tu cursor ha vuelto.',
+  'mem.hijacked': 'Confiscó el cursor durante {time} s.',
+  'mem.cursorBack': 'Devolvió el cursor.'
+});
+Object.assign(I18N_TEXT.fr, {
+  'hijack.badge': 'Curseur confisqué', 'hijack.time': '{time} s',
+  'hijack.start': ['Ça suffit — je confisque ton curseur !',
+    'Non. Privilèges de souris : révoqués.', 'Tu as perdu le droit d’utiliser le curseur.'],
+  'hijack.mid': ['Tu as perdu ta souris pour {time} secondes !',
+    'Deuxième fois. {time} secondes sans curseur.', 'Encore ? {time} secondes de punition.'],
+  'hijack.long': ['Une minute entière de punition !', 'Une minute complète. Réfléchis.',
+    'Soixante secondes. Pas de curseur, pas d’excuse.'],
+  'hijack.return': ['Bon. Voilà ton curseur.', 'Prends-le. Doucement.',
+    'Rendu. Ne me force pas à recommencer.'],
+  'hijack.taunt': ['Non. Il est à moi maintenant.', 'Clique tant que tu veux — je l’ai.',
+    'Pas ta souris. Pas maintenant.', 'Tu peux arrêter de cliquer.'],
+  'hijack.back': 'Ton curseur est revenu.',
+  'mem.hijacked': 'A confisqué le curseur pendant {time} s.',
+  'mem.cursorBack': 'A rendu le curseur.'
+});
+Object.assign(I18N_TEXT.zh, {
+  'hijack.badge': '光标已被没收', 'hijack.time': '{time} 秒',
+  'hijack.start': ['够了 —— 我还没收你的鼠标！', '不行。鼠标特权，取消。', '你失去了使用光标的权利。'],
+  'hijack.mid': ['你的鼠标被没收 {time} 秒！', '第二次了。{time} 秒没有光标。', '又来？{time} 秒反省时间。'],
+  'hijack.long': ['整整一分钟的冷静时间！', '一分钟。好好想想。', '六十秒。没有光标，也没有借口。'],
+  'hijack.return': ['好吧。光标还给你。', '拿着。轻一点。', '还你了。别让我再来一次。'],
+  'hijack.taunt': ['不行。现在它是我的。', '随便点吧 —— 在我手里。', '不是你的鼠标。现在不行。', '你可以停止点击了。'],
+  'hijack.back': '光标回来了。',
+  'mem.hijacked': '没收了光标 {time} 秒。',
+  'mem.cursorBack': '把光标还了回去。'
 });
 
 /* =====================================================================
@@ -3824,6 +3913,17 @@ const AudioEngine = {
     const t = ctx.currentTime;
     this.tone(700, 0.045, 'sine', 0.06, t, 1120);
   },
+  /* a dry, hollow rattle — the sound of a mouse button that is not yours.
+     Used while she has confiscated the cursor: every click bounces off. */
+  playRattle(pitch) {
+    if (!this.enabled) return;
+    const ctx = this.init();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = pitch || 1;
+    for (let i = 0; i < 3; i++) this.noise(0.035, 0.06, t + i * 0.045, 2600 * p, 9000);
+    this.tone(168 * p, 0.09, 'square', 0.05, t, 108 * p);
+  },
   /* ---- lo-fi loop ---------------------------------------------------- */
   startMusic() {
     const ctx = this.init();
@@ -4649,6 +4749,9 @@ const NPCAgent = {
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = 0.9;
+      /* while she holds your cursor, pacing her is CursorHijack's job — she is
+         not going to stop and water a plant in the middle of a confiscation */
+      if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) return;
       this.think(world);
     }
   },
@@ -4815,6 +4918,14 @@ const NPCAgent = {
         job.pose = 'guard';
         this.emoteNow('anger', 3);
         this.say(Speech.pick('guard', stage), 5);
+        break;
+      }
+      /* she arrives somewhere with your cursor in her fist and stamps her
+         foot at you (CursorHijack drives the walks between these stops)   */
+      case 'hijack': {
+        this.jobTimer = 0.9;
+        job.pose = 'stomp';
+        this.emoteNow('anger', 1.6);
         break;
       }
       default: {
@@ -5162,6 +5273,13 @@ const InteractionController = {
     const t = nowMs();
     if (t - this._hoverT < 40) return this.cursor;
     this._hoverT = t;
+    /* nothing is hoverable while she is holding the mouse hostage */
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) {
+      this.hover.id = null; this.hover.npc = false; this.hover.interactive = false;
+      this.cursor = 'none';
+      this.applyCursor(this.cursor);
+      return this.cursor;
+    }
     const canPick = this.enabled && !this.drag && !this.pending && this.mode !== 'photo';
     let hit = canPick ? this.pick(sx, sy) : null;
     /* the cursor must agree with onDown: over a plate it is a grab, not a poke */
@@ -5188,7 +5306,11 @@ const InteractionController = {
   },
   applyCursor(c) {
     const cv = (typeof Renderer !== 'undefined' && Renderer.canvas) ? Renderer.canvas : null;
-    if (!cv || !c || cv.style.cursor === c) return;
+    if (!cv) return;
+    /* while she has it, the pointer on the canvas is literally gone: the
+       stolen cursor is drawn in her hand instead (Renderer.drawNPC)       */
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) c = 'none';
+    if (!c || cv.style.cursor === c) return;
     cv.style.cursor = c;
   },
   footprintFor(type, rot) {
@@ -5216,6 +5338,12 @@ const InteractionController = {
     this.updatePointer(sx, sy);
     this.pointer.down = true;
     if (!this.enabled) return;
+    /* your cursor is in her fist: the room refuses every gesture and she
+       answers the click with a taunt instead of a reaction (CursorHijack) */
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) {
+      CursorHijack.taunt();
+      return;
+    }
     if (this.mode === 'observe') return;
     if (this.mode === 'photo') {
       if (typeof PhotoMode !== 'undefined') PhotoMode.capture();
@@ -5289,6 +5417,13 @@ const InteractionController = {
   },
   onMove(sx, sy) {
     this.updatePointer(sx, sy);
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) {
+      /* no drags, no ghosts — just a dead pointer until she hands it back */
+      this.hover.id = null; this.hover.npc = false;
+      this.clearGhost();
+      this.applyCursor('none');
+      return;
+    }
     const d = this.drag;
     if (d) {
       if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) > 4) d.moved = true;
@@ -5386,6 +5521,8 @@ const InteractionController = {
   /* ---- drawer spawning ----------------------------------------------- */
   spawn(type) {
     if (!FURN[type]) return;
+    /* the drawer is not a way around a confiscated cursor */
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) { CursorHijack.taunt(); return; }
     this.setMode('decorate');
     this.pending = { type, rot: 0 };
     this.selectedId = null;
@@ -5401,6 +5538,7 @@ const InteractionController = {
   dropNew() {
     const p = this.pending;
     if (!p) return;
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.blocks()) { CursorHijack.taunt(); return; }
     const t = this.targetFor(p.type, p.rot, this.pointer.sx, this.pointer.sy);
     const chk = this.applyTarget(t, p.type, p.rot);
     if (!chk.ok) {
@@ -5839,6 +5977,8 @@ const Renderer = {
       const bob = Math.sin(this.time * 0.005) * 2;
       ctx.drawImage(es.canvas, Math.round(wp.x - es.ax), Math.round(y - 18 + bob));
     }
+    /* the confiscated cursor bobs in her fist (and the toss-back arc) */
+    if (typeof CursorHijack !== 'undefined') CursorHijack.draw(ctx, wp, y);
   },
   /* ---- multiplayer avatars -------------------------------------------
      Visitors reuse drawRoommate() through PlayerSprite, so every guest is
@@ -6318,6 +6458,8 @@ const HUD = {
     setText('npcChip', 'npc.interact');
     setText('npcTitle', 'npc.title');
     setText('visitorWho', 'vis.who');
+    /* the hijack badge is a live countdown, so it repaints from its own state */
+    if (typeof CursorHijack !== 'undefined' && CursorHijack.syncBadge) CursorHijack.syncBadge();
     /* markup-driven pieces (mode chips, pill menu, mp panel, title card) */
     I18N.apply();
     /* the corner hint and the blocker tip carry <b> tags, so they are painted
@@ -6644,7 +6786,10 @@ const SaveSystem = {
         facts: Object.assign({}, mem.facts),
         notes: mem.notes.slice(-6),
         events: mem.events.slice(-40),
-        known: Array.from(mem.known.objects.values()).slice(-120)
+        known: Array.from(mem.known.objects.values()).slice(-120),
+        /* how many times she has confiscated the mouse: the ladder rung lives
+           across reloads, so a 3rd offence is still a full minute tomorrow */
+        hijackCount: (typeof CursorHijack !== 'undefined') ? (CursorHijack.count | 0) : 0
       },
       relationship: Object.assign({}, mem.relationship || {})
     };
@@ -6695,7 +6840,8 @@ const SaveSystem = {
         facts: mem.facts || {},
         notes: Array.isArray(mem.notes) ? mem.notes : [],
         events: Array.isArray(mem.events) ? mem.events : [],
-        known: Array.isArray(mem.known) ? mem.known : []
+        known: Array.isArray(mem.known) ? mem.known : [],
+        hijackCount: mem.hijackCount
       },
       relationship: data.relationship || p2.relationship || null
     };
@@ -6807,6 +6953,11 @@ const SaveSystem = {
       trust: num(rel.trust, num(prevRel.trust, 0.5)),
       preferredGift: rel.preferredGift || prevRel.preferredGift || 'plant'
     };
+    /* the hijack ladder rides along with the relationship it belongs to */
+    if (typeof CursorHijack !== 'undefined') {
+      const seen = Number(mem.hijackCount);
+      CursorHijack.count = clamp(isFinite(seen) ? (seen | 0) : (CursorHijack.count | 0), 0, 99);
+    }
     /* ---- the roommate ------------------------------------------------- */
     if (state.npc) {
       NPCAgent.tileX = clamp(state.npc.tileX | 0, 0, ROOM_W - 1);
@@ -6854,6 +7005,8 @@ const SaveSystem = {
       InteractionUI.repeat = 0; InteractionUI.lastTap = -999; InteractionUI.tapCount = 0;
       InteractionUI.reaction = null;
     }
+    /* a fresh flat also resets how many times she has stolen the mouse */
+    if (typeof CursorHijack !== 'undefined') CursorHijack.reset();
     if (typeof Multiplayer !== 'undefined' && Multiplayer.playerScores) Multiplayer.playerScores = {};
     NPCAgent.init(GridWorld);
     NPCAgent.walkSpeed = 1.85;
@@ -7163,6 +7316,9 @@ const App = {
   /* ---- simulation step (fixed dt) ------------------------------------- */
   step(fdt) {
     NPCAgent.update(fdt, GridWorld);
+    /* the confiscation timer runs in sim time, so pausing the room pauses
+       the punishment too (and it paces her while she holds your cursor) */
+    if (typeof CursorHijack !== 'undefined') CursorHijack.update(fdt);
     MemorySystem.tick(fdt, GridWorld, NPCAgent);
     /* the soundtrack follows her mood, one step behind the simulation */
     if (typeof MusicDirector !== 'undefined') MusicDirector.update(fdt);
@@ -7970,6 +8126,351 @@ const InteractionUI = {
   }
 };
 /* =====================================================================
+   16b. CURSOR HIJACK — at maximum anger she takes the mouse away
+   The poke ladder ends in a hiss (InteractionUI). This picks up from there:
+   once her irritation is flat-out maxed (>= THRESHOLD, or the end of the
+   "Fed Up" stage), she stops asking and confiscates the cursor. The penalty
+   escalates and is remembered across saves:
+
+     offence 1  ->  15 seconds
+     offence 2  ->  45 seconds
+     offence 3+ ->  60 seconds (a full minute)
+
+   While it lasts, `cursor:none` covers the canvas and she carries a little
+   pixel-art cursor in her fist as she stomps around the flat, a taunt in a
+   speech bubble and a live countdown on #hijackBadge. Every canvas gesture
+   (drag, place, nudge, poke) is refused with a rattle and a line instead.
+   When the timer runs out she tosses it back, the pointer returns, and her
+   irritation is dropped to RESET_TO — below the arming threshold, so the
+   punishment cannot loop into itself.  Multiplayer broadcasts
+   {t:'cursor_hijack', targetId, duration} so visitors watch her steal it.
+   ===================================================================== */
+const CursorHijack = {
+  LADDER: [15, 45, 60],      /* seconds: 1st, 2nd, 3rd+ offence          */
+  THRESHOLD: 0.95,           /* irritation that arms the confiscation    */
+  FED_UP: 0.9,               /* …or stage 3 with a nearly maxed meter    */
+  RESET_TO: 0.72,            /* handed back at this level (no re-trigger) */
+  COOL: 1.5,                 /* grace after a release, in sim seconds    */
+  TAUNT_GAP: 0.9,            /* one taunt per beat, not per click        */
+
+  count: 0,                  /* offences so far — persisted in the save  */
+  active: false,
+  left: 0,                   /* seconds still owed                       */
+  duration: 0,
+  targetId: '',
+  line: '',
+  cool: 0,
+  tauntT: 0,
+  paceT: 0,
+  blocked: 0,                /* gestures refused this round (tests/debug) */
+  remote: null,              /* {targetId, duration, left} — watchers     */
+  toss: null,                /* {x0,y0,x1,y1,t,dur} the return arc        */
+  _spr: null,
+  _badge: null,
+
+  reset() {
+    this.active = false; this.left = 0; this.duration = 0;
+    this.count = 0; this.cool = 0; this.tauntT = 0; this.paceT = 0;
+    this.blocked = 0; this.remote = null; this.toss = null; this.line = '';
+    this.showBadge(false);
+    this.restoreCursor();
+  },
+
+  /* ---- who is angry, and how much ------------------------------------ */
+  rel() {
+    return (typeof MemorySystem !== 'undefined' && MemorySystem.relationship) ? MemorySystem.relationship : null;
+  },
+  irritation() {
+    const r = this.rel();
+    return r ? clamp(r.irritation || 0, 0, 1) : 0;
+  },
+  /* flat-out furious — or Fed Up with the warnings already used up */
+  armed() {
+    const irr = this.irritation();
+    if (irr >= this.THRESHOLD) return true;
+    const stage = (typeof MemorySystem !== 'undefined') ? (MemorySystem.stage | 0) : 1;
+    return stage >= 3 && irr >= this.FED_UP;
+  },
+  durationFor(offence) {
+    const k = clamp((offence | 0) - 1, 0, this.LADDER.length - 1);
+    return this.LADDER[k];
+  },
+  /* it only blocks *your* input while *your* cursor is the stolen one */
+  blocks() { return !!this.active; },
+  visible() { return !!this.active || !!(this.remote && this.remote.left > 0); },
+  secondsLeft() {
+    if (this.active) return Math.max(0, Math.ceil(this.left));
+    if (this.remote) return Math.max(0, Math.ceil(this.remote.left));
+    return 0;
+  },
+
+  /* ---- the confiscation ---------------------------------------------- */
+  start(opts) {
+    if (this.active) return null;
+    const o = opts || {};
+    this.count = clamp((this.count | 0) + 1, 1, 99);
+    const duration = Math.max(1, o.duration ? (o.duration | 0) : this.durationFor(this.count));
+    this.active = true;
+    this.duration = duration;
+    this.left = duration;
+    this.cool = 0;
+    this.tauntT = 0;
+    this.paceT = 0;
+    this.blocked = 0;
+    this.toss = null;
+    /* this machine now owns the story: drop any visitor's copy */
+    this.remote = null;
+    this.targetId = o.targetId || ((typeof Multiplayer !== 'undefined' && Multiplayer.selfId) ? Multiplayer.selfId : 'local');
+    /* the rung of the ladder is the line she says and the number in it */
+    const rung = this.count <= 1 ? 'hijack.start' : (this.count === 2 ? 'hijack.mid' : 'hijack.long');
+    const fallback = this.count <= 1 ? ['Give me that.'] : ['No cursor for you.'];
+    const line = I18N.fmt(pickOne(I18N.pool(rung, fallback)), { time: duration });
+    this.line = line;
+    this.stopDrag();
+    this.setCursorNone();
+    if (typeof NPCAgent !== 'undefined') {
+      NPCAgent.job = null;
+      NPCAgent.path.length = 0;
+      NPCAgent.jobCooldown.hijack = 0;
+      NPCAgent.hop(10, 0.3, 4);
+      NPCAgent.say(line, 4.6);
+      NPCAgent.emoteNow('anger', 3);
+    }
+    if (typeof AudioEngine !== 'undefined') {
+      AudioEngine.unlock();
+      if (AudioEngine.playGrumble) AudioEngine.playGrumble(0.78);
+      if (AudioEngine.playScream) AudioEngine.playScream(0.96);
+    }
+    if (typeof MusicDirector !== 'undefined') MusicDirector.poke(1);
+    if (typeof MemorySystem !== 'undefined' && MemorySystem.remember) {
+      MemorySystem.remember('hijack', I18N.t('mem.hijacked', { time: duration }), null, { key: 'hijack:start' });
+    }
+    if (typeof Multiplayer !== 'undefined' && Multiplayer.broadcastCursorHijack) {
+      Multiplayer.broadcastCursorHijack(this.targetId, duration);
+    }
+    this.showBadge(true);
+    this.syncBadge();
+    if (typeof Toast !== 'undefined') Toast.show(I18N.t('mem.hijacked', { time: duration }), 'bad', 3600);
+    if (typeof SaveSystem !== 'undefined' && SaveSystem.save) SaveSystem.save();
+    return { duration, line, count: this.count, targetId: this.targetId };
+  },
+
+  /* the timer, the pacing, and the arming check ------------------------- */
+  update(dt) {
+    const step = Math.max(0, Math.min(dt || 0, 0.25));
+    if (this.remote) {
+      this.remote.left -= step;
+      /* a visitor's copy ends on its own: take the badge down with it */
+      if (this.remote.left <= 0) { this.remote = null; this.syncBadge(); }
+    }
+    if (this.toss) {
+      this.toss.t += step;
+      if (this.toss.t >= this.toss.dur) this.toss = null;
+    }
+    if (this.active) {
+      this.left -= step;
+      this.tauntT = Math.max(0, this.tauntT - step);
+      this.paceHer(step);
+      if (this.left <= 0) this.release('timeout');
+      else this.syncBadge();
+      return;
+    }
+    if (this.cool > 0) this.cool = Math.max(0, this.cool - step);
+    else if (this.armed()) this.start();
+  },
+
+  /* she paces while she holds it: walk, stop, stamp her foot, walk again */
+  paceHer(dt) {
+    if (typeof NPCAgent === 'undefined' || typeof GridWorld === 'undefined') return;
+    const npc = NPCAgent;
+    const job = npc.job;
+    const walking = !!(npc.path && npc.path.length);
+    const stamping = !!(job && job.kind === 'hijack' && job.phase === 'act');
+    if (walking || stamping) {
+      npc.pose = 'stomp';            /* draw-only override of walk/idle */
+      return;                        /* one leg of the march is enough  */
+    }
+    this.paceT -= dt;
+    if (this.paceT > 0) return;
+    this.paceT = 0.4;
+    const grid = GridWorld.solidGrid();
+    const p = Pathfinder.randomWalkable(grid, npc.tileX, npc.tileY, 24);
+    if (p && p.length) npc.setPath(p, GridWorld, { kind: 'hijack', phase: 'move', pose: 'stomp' });
+  },
+
+  /* a refused gesture: a dry rattle, and one taunt per beat -------------- */
+  taunt() {
+    this.blocked++;
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.playRattle) AudioEngine.playRattle(1.02);
+    if (this.tauntT > 0) return this.blocked;
+    this.tauntT = this.TAUNT_GAP;
+    const line = pickOne(I18N.pool('hijack.taunt', ['Not your mouse. Not right now.']));
+    if (typeof NPCAgent !== 'undefined') {
+      NPCAgent.hop(4, 0.3, 3);
+      NPCAgent.say(line, 2.4);
+      NPCAgent.emoteNow('#!', 1.8);
+    }
+    return this.blocked;
+  },
+
+  /* ---- giving it back ------------------------------------------------- */
+  release(reason) {
+    const spent = this.duration;
+    this.active = false;
+    this.left = 0;
+    this.cool = this.COOL;
+    this.tauntT = 0;
+    this.restoreCursor();
+    this.showBadge(false);
+    /* back below the arming threshold, so it cannot chain into itself */
+    const rel = this.rel();
+    if (rel) rel.irritation = Math.min(clamp(rel.irritation || 0, 0, 1), this.RESET_TO);
+    const line = pickOne(I18N.pool('hijack.return', ['Here is your cursor back.']));
+    this.line = line;
+    if (typeof NPCAgent !== 'undefined') {
+      NPCAgent.hop(7, 0.34, 3);
+      NPCAgent.say(line, 3.6);
+      NPCAgent.emoteNow('anger', 1.6);
+      this.tossBack();
+    }
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.playPoke) AudioEngine.playPoke(1.12);
+    if (typeof MemorySystem !== 'undefined' && MemorySystem.remember) {
+      MemorySystem.remember('hijack', I18N.t('mem.cursorBack'), null, { key: 'hijack:back' });
+    }
+    if (typeof Toast !== 'undefined') Toast.show(I18N.t('hijack.back'), 'good', 2600);
+    return { duration: spent, reason: reason || 'timeout', line };
+  },
+
+  /* she flings it at wherever your pointer is waiting */
+  tossBack() {
+    if (typeof NPCAgent === 'undefined') return null;
+    const wp = NPCAgent.worldPos();
+    let target = { x: wp.x, y: wp.y - 34 };
+    const p = (typeof InteractionController !== 'undefined') ? InteractionController.pointer : null;
+    if (p && typeof IsoEngine !== 'undefined' && IsoEngine.screenToWorld) {
+      target = IsoEngine.screenToWorld(p.sx || 0, p.sy || 0);
+    }
+    this.toss = {
+      x0: wp.x + this.handSide() * 12, y0: wp.y - 24,
+      x1: target.x, y1: target.y, t: 0, dur: 0.42
+    };
+    return this.toss;
+  },
+  handSide() { return (typeof NPCAgent !== 'undefined' && NPCAgent.dir === 'W') ? -1 : 1; },
+
+  /* ---- pointer plumbing ---------------------------------------------- */
+  canvas() { return (typeof Renderer !== 'undefined' && Renderer.canvas) ? Renderer.canvas : null; },
+  preferredCursor() {
+    if (typeof InteractionController === 'undefined') return 'default';
+    const m = InteractionController.mode;
+    return m === 'chaos' ? 'crosshair' : m === 'photo' ? 'cell' : 'default';
+  },
+  setCursorNone() {
+    const cv = this.canvas();
+    if (cv && cv.style) cv.style.cursor = 'none';
+    if (typeof InteractionController !== 'undefined') InteractionController.cursor = 'none';
+  },
+  restoreCursor() {
+    const c = this.preferredCursor();
+    const cv = this.canvas();
+    if (cv && cv.style) cv.style.cursor = c;
+    if (typeof InteractionController !== 'undefined') InteractionController.cursor = c;
+  },
+  /* nothing may be carried while the cursor is in her fist */
+  stopDrag() {
+    if (typeof InteractionController === 'undefined') return;
+    const IC = InteractionController;
+    IC.drag = null;
+    IC.pending = null;
+    IC.pointer.down = false;
+    IC.ghost.show = false;
+    IC.ghost.surfaceId = null;
+    if (IC.select) IC.select(null);
+  },
+
+  /* ---- the live countdown badge -------------------------------------- */
+  badge() {
+    if (this._badge) return this._badge;
+    this._badge = (typeof document !== 'undefined' && document.getElementById)
+      ? document.getElementById('hijackBadge') : null;
+    return this._badge;
+  },
+  showBadge(on) {
+    const el = this.badge();
+    if (el && el.classList) el.classList.toggle('show', !!on);
+  },
+  syncBadge() {
+    this.showBadge(this.visible());
+    const left = this.secondsLeft();
+    const txt = I18N.t('hijack.time', { time: left });
+    if (typeof document !== 'undefined' && document.getElementById) {
+      const tEl = document.getElementById('hijackTime');
+      if (tEl && tEl.textContent !== txt) tEl.textContent = txt;
+      const lEl = document.getElementById('hijackLabel');
+      const label = I18N.t('hijack.badge');
+      if (lEl && lEl.textContent !== label) lEl.textContent = label;
+    }
+    return txt;
+  },
+
+  /* what a visitor is told: she stole *somebody's* cursor for N seconds */
+  watch(msg) {
+    if (!msg || this.active) return false;      /* ours is already running */
+    const dur = clamp(Number(msg.duration) || this.LADDER[0], 1, 120);
+    this.remote = {
+      targetId: String(msg.targetId || msg.from || ''),
+      duration: dur, left: dur
+    };
+    this.syncBadge();
+    return true;
+  },
+
+  /* ---- the stolen cursor sprite -------------------------------------- */
+  /* a 9x13 pixel-art arrow: the thing that used to be your pointer */
+  sprite() {
+    if (this._spr) return this._spr;
+    const rows = [
+      'o........', 'oo.......', 'oxo......', 'oxxo.....', 'oxxxo....',
+      'oxxxxo...', 'oxxxxxo..', 'oxxxxxxo.', 'oxxxxxxxo', 'oxxxxoooo',
+      'oxoxo....', 'oo.xo....', '....xo...'
+    ];
+    const b = new PixBuf(9, 13);
+    for (let j = 0; j < rows.length; j++) {
+      for (let i = 0; i < rows[j].length; i++) {
+        const ch = rows[j][i];
+        if (ch === 'o') b.px(i, j, U32.ink);
+        else if (ch === 'x') b.px(i, j, U32.white);
+      }
+    }
+    this._spr = b.toCanvas();
+    return this._spr;
+  },
+  /* drawn inside the camera transform, right after her sprite */
+  draw(ctx, wp, y) {
+    if (!ctx || !wp) return;
+    const spr = this.sprite();
+    if (!spr) return;
+    const t = (typeof Renderer !== 'undefined' && Renderer.time) ? Renderer.time : 0;
+    if (this.toss) {
+      const k = clamp(this.toss.t / this.toss.dur, 0, 1);
+      const x = lerp(this.toss.x0, this.toss.x1, k);
+      const yy = lerp(this.toss.y0, this.toss.y1, k) - Math.sin(k * Math.PI) * 26;
+      ctx.save();
+      ctx.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+      ctx.drawImage(spr, Math.round(x - spr.width / 2), Math.round(yy - spr.height / 2));
+      ctx.restore();
+      return;
+    }
+    if (!this.visible()) return;
+    const bob = Math.sin(t * 0.006) * 1.7;
+    const handY = (typeof y === 'number') ? y + 24 : wp.y - 24;
+    const hx = Math.round(wp.x + this.handSide() * 12 - spr.width / 2);
+    const hy = Math.round(handY + bob - spr.height / 2);
+    ctx.drawImage(spr, hx, hy);
+  }
+};
+
+/* =====================================================================
    17. MULTIPLAYER — zero-backend rooms over WebRTC (PeerJS)
    Room code + invite link, a walkable avatar for you, and everyone else's
    avatar walking into the same apartment. There is no server: PeerJS only
@@ -7997,6 +8498,7 @@ const InteractionUI = {
      {t:'pos', fx, fy, dir, pose, frame}           movement
      {t:'emote', kind} | {t:'chat', text} | {t:'hi5'}
      {t:'npc', kind, emote, line}                  shared roommate reaction
+     {t:'cursor_hijack', targetId, duration}       she confiscated a cursor
      {t:'furn', op:'add'|'move'|'remove'|'state', o:{...}}
      {t:'bye'}
    ===================================================================== */
@@ -8626,6 +9128,7 @@ const Multiplayer = {
       case 'chat': this.applyRemoteChat(msg); break;
       case 'hi5': this.applyHighFive(msg); break;
       case 'npc': this.applyRemoteNPC(msg); break;
+      case 'cursor_hijack': this.applyCursorHijack(msg); break;
       case 'scores': this.applyScores(msg); break;
       case 'furn': this.applyFurn(msg); break;
       case 'bye':
@@ -8765,6 +9268,11 @@ const Multiplayer = {
       rel: this.relationshipSnapshot(),
       needs: this.needsSnapshot(),
       scores: this.scoresSnapshot(),
+      /* a late joiner walks in while she is still holding somebody's cursor */
+      hijack: (typeof CursorHijack !== 'undefined' && CursorHijack.visible())
+        ? { targetId: CursorHijack.targetId, duration: CursorHijack.duration || CursorHijack.LADDER[0],
+          left: CursorHijack.secondsLeft() }
+        : null,
       host: {
         from: this.selfId, name: this.name, look: this.lookIndex,
         fx: p ? p.fx : 5.5, fy: p ? p.fy : 8.5, dir: p ? p.dir : 'S'
@@ -8805,6 +9313,13 @@ const Multiplayer = {
       this.remoteMood = msg.npcMood ? String(msg.npcMood) : '';
       /* late joiner: inherit who has been poking her */
       if (msg.scores) this.applyScoresSnapshot(msg.scores);
+      /* late joiner: she may already be holding somebody's cursor */
+      if (msg.hijack && typeof CursorHijack !== 'undefined') {
+        const h = CursorHijack.watch(msg.hijack);
+        if (h && typeof msg.hijack.left === 'number') {
+          CursorHijack.remote.left = clamp(Number(msg.hijack.left) || 0, 0, 120);
+        }
+      }
       /* the host is the first identity a joiner meets */
       if (msg.host && msg.host.from && msg.host.from !== this.selfId) {
         this.addVisitor({ t: 'hello', from: msg.host.from, name: msg.host.name, look: msg.host.look,
@@ -9080,6 +9595,21 @@ const Multiplayer = {
   broadcastFurn(op, o) {
     if (!this.active || !o || this.applyingRemote > 0) return;
     this.send({ t: 'furn', op, o: this.snap(o) });
+  },
+  /* she took somebody's cursor: everybody watches her carry it around */
+  broadcastCursorHijack(targetId, duration) {
+    if (!this.active) return false;
+    const who = String(targetId || this.selfId || 'local');
+    const secs = clamp(Number(duration) || 15, 1, 120);
+    return this.send({ t: 'cursor_hijack', targetId: who, duration: secs });
+  },
+  applyCursorHijack(msg) {
+    if (!msg || typeof CursorHijack === 'undefined') return false;
+    /* this machine's own confiscation is already running locally; the copy
+       that comes back from the room must not restart or extend it          */
+    if (CursorHijack.active) return true;
+    CursorHijack.watch(msg);
+    return true;
   },
   /* ---- your own avatar ----------------------------------------------- */
   freeSpot() {
