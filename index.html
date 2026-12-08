@@ -1843,7 +1843,7 @@ Object.assign(I18N_TEXT.en, {
   'vinyl.random': 'Random',
   'vinyl.stop': 'Stop',
   'vinyl.idle': 'Needle up',
-  'vinyl.remaining': '{secs}s left',
+  'vinyl.remaining': '{secs} left',
   'vinyl.sideOver': 'Side over — the needle lifts on its own.',
   /* and what she says when the record is one she picked herself */
   'barks.track.about-you': ['This one is about you, you know.',
@@ -1865,7 +1865,7 @@ Object.assign(I18N_TEXT.es, {
   'vinyl.random': 'Al azar',
   'vinyl.stop': 'Parar',
   'vinyl.idle': 'Aguja levantada',
-  'vinyl.remaining': 'Quedan {secs}s',
+  'vinyl.remaining': 'Quedan {secs}',
   'vinyl.sideOver': 'Se acabó la cara — la aguja se levanta sola.',
   'barks.track.about-you': ['Esta va por ti, ¿sabes?',
     'Re mayor y mucha reverb. Me encanta.'],
@@ -1886,7 +1886,7 @@ Object.assign(I18N_TEXT.fr, {
   'vinyl.random': 'Au hasard',
   'vinyl.stop': 'Arrêter',
   'vinyl.idle': 'Aiguille levée',
-  'vinyl.remaining': 'Encore {secs}s',
+  'vinyl.remaining': 'Encore {secs}',
   'vinyl.sideOver': 'Face terminée — l’aiguille se lève toute seule.',
   'barks.track.about-you': ['Celui-là parle de toi, tu sais.',
     'Ré majeur et beaucoup de réverbération. J’adore.'],
@@ -1907,7 +1907,7 @@ Object.assign(I18N_TEXT.zh, {
   'vinyl.random': '随机',
   'vinyl.stop': '停止',
   'vinyl.idle': '唱针已抬起',
-  'vinyl.remaining': '还剩 {secs} 秒',
+  'vinyl.remaining': '还剩 {secs}',
   'vinyl.sideOver': '这一面放完了 — 唱针自己抬起来了。',
   'barks.track.about-you': ['这首其实是写给你的。',
     'D 大调加一堆混响，我太喜欢了。'],
@@ -4008,11 +4008,17 @@ const AudioEngine = {
      micro-pop every VINYL_POP_EVERY steps — never a continuous wideband
      white-noise roar.
      VINYL_TRACKS (below the engine) is the crate: the picker names a record
-     outright, E / a click on the deck advances it 0 → 1 → 2 → 0, and every
-     side is exactly VINYL_DURATION_MS long — the needle lifts itself.
+     outright, E / a click on the deck advances it 0 → 1 → 2 → 0.
      Each sleeve also names a real file (`src`, in assets/) and that .mp3 is
      what you hear; the arrangement below is the fallback band, so a missing
-     or blocked file still leaves the room with a record playing.           */
+     or blocked file still leaves the room with a record playing.
+     A side is exactly as long as whatever is playing it (vinylDurationMs):
+     the file is the length of the *song* — its own clock and its own
+     metadata drive the countdown, so About You runs its whole 3:40, the
+     picker reads 3:39 · 2:14 · 0:03 in real time, and the needle lifts only
+     when the file says it is over (its last VINYL_FADE_MS fading out).
+     VINYL_FALLBACK_DURATION_MS (45 s) is that same timer for the offline
+     synth band, which is a fixed four-bar loop and has no end of its own.  */
   AMBIENT_LEVEL: 0.85,        /* the lo-fi loop's own bus level            */
   VINYL_LEVEL: 1.05,          /* the record's master — headroom for the
                                  groove + chorus lead + echo tail stack     */
@@ -4023,7 +4029,10 @@ const AudioEngine = {
   VINYL_CUTOFF: 4200,         /* warm low-pass across the whole record     */
   VINYL_BAR_STEPS: 16,        /* one bar = sixteen sixteenth notes         */
   VINYL_STEPS: 64,            /* four bars × 16 = one four-bar hook        */
-  VINYL_DURATION_MS: 45000,   /* one side: 45 s, then the needle lifts     */
+  VINYL_FALLBACK_DURATION_MS: 45000,   /* a *synth* side: 45 s, then the needle
+                                          lifts. The offline band is the only
+                                          thing this long — a real .mp3 plays
+                                          to its own end (vinylDurationMs)     */
   /* ---- the real record: one .mp3 per sleeve --------------------------
      Every entry in the crate names its own file (VINYL_TRACKS[*].src) and
      startVinylAudio() plays it through an <audio> element at
@@ -4089,6 +4098,19 @@ const AudioEngine = {
   vinylAudioBad: {},          /* src -> why it failed (404, codec, net)    */
   vinylAudioVolume: 0,        /* its volume now, 0 .. VINYL_AUDIO_VOLUME   */
   vinylAudioMisses: 0,        /* files that never arrived (diagnostics)    */
+  /* the side, in ms, that a *packet* asked for while the file's own metadata
+     was still in flight: onloadedmetadata seeks the element to the second the
+     room is on, so a guest never starts a 3:40 song at the 45 s mark */
+  vinylSeekMs: null,
+  /* the ms of side a *packet* asked to resume at, or 0 for a fresh drop from
+     the top: startVinylAudio reads it so a fresh needle drop never seeks into
+     the middle of a song whose metadata arrived a moment later */
+  vinylResumeMs: 0,
+  /* the best known length of the side spinning right now, in ms: the file's
+     own once metadata lands, the sender's number from a packet before that,
+     and VINYL_FALLBACK_DURATION_MS for the offline synth */
+  vinylSideMs: 0,
+  vinylTicks: 0,              /* frames the clock counted (diagnostics)    */
   vinylNeedles: 0,            /* needle drops sounded (tests / diagnostics) */
   onVinyl: null,              /* set by App.boot: announce the needle drop */
   /* ---- mood machine ---------------------------------------------------
@@ -4833,7 +4855,7 @@ const AudioEngine = {
       /* the picker, the badge and the wire all want the same three numbers */
       playing: !!this.vinylOn, trackIndex: index,
       remainingMs: Math.max(0, Math.round(this.vinylRemaining || 0)),
-      durationMs: this.VINYL_DURATION_MS,
+      durationMs: this.vinylDurationMs(),
       by: this.vinylBy || '', over: !!this.vinylOver
     };
   },
@@ -4844,10 +4866,18 @@ const AudioEngine = {
     const head = (typeof I18N !== 'undefined' && I18N.t) ? I18N.t('vinyl.nowPlaying') : 'Now playing';
     return { head: head, title: tr.label || tr.title || '' };
   },
-  /* seconds of side left, for the picker's live line ("♪ About You · 38s") */
+  /* seconds of side left, for the picker's live line */
   vinylSecondsLeft() {
     if (!this.vinylOn) return 0;
     return Math.max(0, Math.ceil((this.vinylRemaining || 0) / 1000));
+  },
+  /* …as a clock: a real .mp3 gives the picker "♪ About You · 3:42", which is
+     the honest number — the song is 3:40 and the file is what is playing */
+  vinylClockLeft() {
+    const s = this.vinylSecondsLeft();
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m > 0 ? (m + ':' + (r < 10 ? '0' : '') + r) : ('0:' + (r < 10 ? '0' : '') + r);
   },
   /* on/off for the deck. A *fresh* needle drop always advances the crate
      (0 → 1 → 2 → 0), so three turns in a row are three different songs.
@@ -4864,6 +4894,9 @@ const AudioEngine = {
       if (!this.vinylOn) return false;
       this.vinylOn = false;
       this.vinylRemaining = 0;
+      this.vinylSideMs = 0;
+      this.vinylSeekMs = null;
+      this.vinylResumeMs = 0;
       this.vinylBy = '';
       this.stopVinyl();
       this.applyVinylMix();
@@ -4884,9 +4917,18 @@ const AudioEngine = {
     this.vinylIndex = index;
     this.vinylTrack = tr;
     this.vinylOn = true;
-    /* every side is VINYL_DURATION_MS long; a fresh drop starts at the top */
-    const left = (typeof o.remainingMs === 'number' && isFinite(o.remainingMs) && o.remainingMs > 0)
-      ? Math.min(o.remainingMs, this.VINYL_DURATION_MS) : this.VINYL_DURATION_MS;
+    /* a fresh drop starts at the top of the side. How long a side *is* comes
+       from the record itself (vinylDurationMs): the file's own duration once
+       its metadata is in, 45 s for the synth. A packet that carries the
+       sender's duration wins, so a guest never clips a 3:40 song to 45 s
+       just because its own metadata has not arrived yet. */
+    const cap = (typeof o.durationMs === 'number' && isFinite(o.durationMs) && o.durationMs > 0)
+      ? Math.round(o.durationMs) : this.vinylDurationMs();
+    const resume = (typeof o.remainingMs === 'number' && isFinite(o.remainingMs) && o.remainingMs > 0)
+      ? Math.min(o.remainingMs, cap) : 0;
+    const left = resume > 0 ? resume : cap;
+    this.vinylSideMs = cap;
+    this.vinylResumeMs = resume;      /* 0 = the needle goes down at the top */
     this.vinylRemaining = left;
     this.vinylBy = o.by ? String(o.by) : (o.remote ? 'peer' : 'player');
     this.startVinyl();
@@ -4894,34 +4936,55 @@ const AudioEngine = {
     this.announceVinyl(o);
     return true;
   },
-  /* one call per frame: the side plays for 45 s of frame time, then the
-     needle lifts itself, the room comes back up and the card disappears.
-     Counting with dt (instead of a setTimeout) means a pause, a mid-song
-     switch or a hidden tab never leaves a ghost timer behind.            */
+  /* one call per frame: the side plays to its own end, then the needle lifts
+     itself, the room comes back up and the card disappears.
+     Two clocks feed it and both are real time:
+       • a live .mp3 is the song's own clock — remainingMs is (el.duration −
+         el.currentTime), so About You runs all 3:40 and the picker counts
+         down in M:SS; the file's own `ended` event (or the clock reaching 0)
+         lifts the needle;
+       • the synth band has no end of its own, so it gets VINYL_FALLBACK_
+         DURATION_MS of frame time, counted with dt (never a setTimeout, so a
+         pause, a mid-song switch or a hidden tab leaves no ghost timer).  */
   tickVinyl(dt) {
     if (!this.vinylOn) return false;
     const secs = (typeof dt === 'number' && isFinite(dt) && dt > 0) ? Math.min(dt, 0.5) : 0;
     if (!secs) return false;
-    /* while the real record spins it keeps its own time: the badge dances to
-       the song's tempo (the synth is not stepping), and the file's volume
-       follows the clock below, so the last VINYL_FADE_MS of the side is one
-       smooth glide to silence instead of a cut */
-    if (this.vinylAudioLive()) {
+    this.vinylTicks = (this.vinylTicks | 0) + 1;
+    /* the element that belongs to *this* sleeve (never a leftover one) */
+    const el = this.vinylAudioCurrent();
+    /* a packet asked for a second of the side before the metadata landed */
+    if (this.vinylSeekMs !== null && this.vinylSeekMs !== undefined) this.vinylAudioSyncSeek();
+    const live = this.vinylAudioLive();
+    if (live) {
+      /* the badge keeps dancing to the song's tempo (the synth is not stepping) */
       const bpm = (this.vinylTrack && this.vinylTrack.bpm > 0) ? this.vinylTrack.bpm : 96;
       const steps = this.VINYL_STEPS > 0 ? this.VINYL_STEPS : 64;
       this.vinylStep = (this.vinylStep + secs * bpm * 0.25) % steps;  /* 16ths */
     }
-    this.vinylRemaining = Math.max(0, (this.vinylRemaining || 0) - secs * 1000);
-    if (this.vinylAudioLive()) {
+    const dur = this.vinylAudioDuration();          /* s, 0 until metadata lands */
+    if (el && dur > 0 && (live || el.ended)) {
+      /* the song's own clock is the side's clock */
+      const at = (typeof el.currentTime === 'number' && isFinite(el.currentTime)) ? el.currentTime : 0;
+      this.vinylRemaining = Math.max(0, Math.round((dur - at) * 1000));
+    } else {
+      this.vinylRemaining = Math.max(0, (this.vinylRemaining || 0) - secs * 1000);
+    }
+    if (live) {
+      /* the last VINYL_FADE_MS glide to silence, then the surface pops */
       this.vinylAudioSetVolume(this.vinylAudioVolAt(this.vinylRemaining));
-      /* and the record keeps its surface: one soft pop now and then, never a
-         rhythm and never loud enough to read as static */
       this.tickVinylSurface(secs);
     }
+    /* the song said it was over: that is the end of the side, not the 45 s mark */
+    if (el && el.ended) return this.liftNeedle();
     if (this.vinylRemaining > 0) return false;
+    return this.liftNeedle();
+  },
+  /* the side ran out (a file's natural end, or the synth's own length): the
+     arm comes off the record, the needle ticks once, the deck goes dark and
+     the announcement carries `over` so every screen agrees who lifted it */
+  liftNeedle() {
     this.vinylRemaining = 0;
-    /* the needle lifts and the file is parked at 0 s before the room comes
-       back up over VINYL_RESTORE (0.8 s) — see setVinyl(false) */
     const deck = (typeof GridWorld !== 'undefined' && GridWorld.objects)
       ? GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden) : null;
     if (deck) deck.state = 0;
@@ -5003,6 +5066,10 @@ const AudioEngine = {
        game: the sleeve is marked and the synth plays that side instead */
     el.onerror = () => { this.vinylAudioFailed('media'); };
     el.onended = () => { this.vinylAudioEnded(); };
+    /* the file's own metadata is what makes a side the length of the song:
+       about a millisecond after it arrives we know 3:40, not 45 s */
+    el.onloadedmetadata = () => { this.vinylAudioMeta(); };
+    el.ondurationchange = () => { this.vinylAudioMeta(); };
     return el;
   },
   /* the element for this sleeve — created once, then reused, so going back to
@@ -5031,9 +5098,71 @@ const AudioEngine = {
     if (!this.vinylAudioOk) return false;
     return !el.paused && !el.ended;
   },
+  /* the element only counts while it belongs to the sleeve on the platter: a
+     stale element from the last song must never lend its duration, its
+     `ended` flag (which stays true until the next play()) or its clock to the
+     side spinning now — a 404 on the new sleeve would otherwise "end" at once */
+  vinylAudioCurrent() {
+    const el = this.vinylAudio;
+    const tr = this.vinylTrack;
+    if (!el || !tr || !tr.src) return null;
+    if (String(this.vinylAudioSrc || '') !== String(tr.src)) return null;
+    return el;
+  },
+  /* the length of *this file*, in seconds — 0 until its metadata arrives (or
+     when there is no file at all, which is the synth's cue) */
+  vinylAudioDuration() {
+    const el = this.vinylAudioCurrent();
+    if (!el) return 0;
+    const d = el.duration;
+    if (typeof d !== 'number' || !isFinite(d) || d <= 0) return 0;
+    return d;
+  },
+  /* how long the side spinning right now is, in ms. A real .mp3 is as long as
+     the song (220 000 ms for About You); the offline synth band is a fixed
+     VINYL_FALLBACK_DURATION_MS loop, and that is the only thing 45 s long. */
+  vinylDurationMs() {
+    const fallback = this.VINYL_FALLBACK_DURATION_MS > 0 ? this.VINYL_FALLBACK_DURATION_MS : 45000;
+    const d = this.vinylAudioDuration();
+    if (d > 0) return Math.round(d * 1000);
+    const hinted = this.vinylSideMs;
+    if (typeof hinted === 'number' && isFinite(hinted) && hinted > 0) return Math.round(hinted);
+    return fallback;
+  },
+  /* metadata landed: now we know the real length. If a packet asked for a
+     second of the side while the file was still loading, seek to it now — a
+     guest joining at 1:20 of a 3:40 song must not start at the 45 s mark. */
+  vinylAudioMeta() {
+    const el = this.vinylAudioCurrent();
+    const dur = this.vinylAudioDuration();
+    if (!el || dur <= 0) return false;
+    this.vinylAudioSyncSeek();
+    if (this.vinylOn) {
+      const at = (typeof el.currentTime === 'number' && isFinite(el.currentTime)) ? el.currentTime : 0;
+      this.vinylRemaining = Math.max(0, Math.round((dur - at) * 1000));
+      this.vinylAudioSetVolume(this.vinylAudioVolAt(this.vinylRemaining));
+    }
+    return true;
+  },
+  /* apply a pending "start this many ms from the end" seek exactly once */
+  vinylAudioSyncSeek() {
+    const left = this.vinylSeekMs;
+    const el = this.vinylAudioCurrent();
+    const dur = this.vinylAudioDuration();
+    if (typeof left !== 'number' || !isFinite(left)) return false;
+    if (!el || dur <= 0) return false;          /* wait for the metadata */
+    this.vinylSeekMs = null;
+    const want = Math.max(0, Math.min(dur, dur - Math.max(0, left) / 1000));
+    const at = (typeof el.currentTime === 'number' && isFinite(el.currentTime)) ? el.currentTime : 0;
+    if (Math.abs(at - want) < 0.25) return true;
+    try { el.currentTime = want; } catch (e) { return false; }
+    return true;
+  },
   /* how loud the file should be with `remainingMs` of side left: full
      VINYL_AUDIO_VOLUME until the last VINYL_FADE_MS, then a straight line down
-     to silence — the smooth ramp the needle deserves. */
+     to silence — the smooth ramp the needle deserves. On a real .mp3 the
+     remaining time is the song's own (duration − currentTime), so the fade
+     lands exactly on the last two seconds of the song. */
   vinylAudioVolAt(remainingMs) {
     const full = this.VINYL_AUDIO_VOLUME > 0 ? this.VINYL_AUDIO_VOLUME : 0.85;
     const fade = this.VINYL_FADE_MS > 0 ? this.VINYL_FADE_MS : 2000;
@@ -5052,18 +5181,25 @@ const AudioEngine = {
   },
   /* the needle drops on the file. `remainingMs` is what is left of the side:
      a fresh drop starts at 0 s, and a guest walking in mid-side is seeked to
-     exactly where the room already is (VINYL_DURATION_MS − remainingMs), so
-     both speakers are on the same second of the same song. */
+     exactly where the room already is (duration − remainingMs). The duration
+     is the *file's own* once its metadata is in (3:40 for About You); until
+     then the fallback length keeps the arithmetic sane and vinylSeekMs makes
+     onloadedmetadata land the needle on the right second anyway. */
   startVinylAudio(remainingMs) {
     const tr = this.vinylTrack;
     if (!tr || !this.enabled) return false;
-    const total = this.VINYL_DURATION_MS > 0 ? this.VINYL_DURATION_MS : 45000;
-    const left = (typeof remainingMs === 'number' && isFinite(remainingMs))
-      ? Math.max(0, Math.min(total, remainingMs))
-      : Math.max(0, Math.min(total, this.vinylRemaining || total));
-    const elapsed = Math.max(0, (total - left) / 1000);
     const el = this.vinylAudioFor(tr);
     if (!el) return false;
+    const total = this.vinylDurationMs();
+    const asked = (typeof remainingMs === 'number' && isFinite(remainingMs)) ? remainingMs
+      : (this.vinylResumeMs > 0 ? this.vinylResumeMs : (this.vinylRemaining || total));
+    const left = Math.max(0, Math.min(total, asked));
+    const elapsed = Math.max(0, (total - left) / 1000);
+    /* Mid-side, with the length still a guess (a packet's number, not the
+       file's): remember the second the room is on so onloadedmetadata can land
+       the needle there for real. A fresh drop (left === total) puts the needle
+       down at 0 s and must never be re-seeked to "45 s from the end". */
+    this.vinylSeekMs = (left > 0 && left < total && this.vinylAudioDuration() <= 0) ? left : null;
     try {
       if (el.readyState === 0 && typeof el.load === 'function') el.load();
       el.currentTime = elapsed > 0.05 ? elapsed : 0;
@@ -5134,17 +5270,34 @@ const AudioEngine = {
     const steps = this.VINYL_STEPS > 0 ? this.VINYL_STEPS : 64;
     const at = Math.floor(this.vinylStep || 0) % steps;
     this.vinylStep = at > 0 ? at : 0;
+    /* this side is now a synth side, so it is VINYL_FALLBACK_DURATION_MS long:
+       a packet that promised a 3:40 file must not leave the offline band
+       looping for three and a half minutes */
+    const fallback = this.VINYL_FALLBACK_DURATION_MS > 0 ? this.VINYL_FALLBACK_DURATION_MS : 45000;
+    this.vinylSideMs = 0;
+    this.vinylSeekMs = null;
+    if (this.vinylOn) {
+      const left = Math.min(this.vinylRemaining || fallback, fallback);
+      this.vinylRemaining = left > 0 ? left : fallback;
+    }
     /* …and the surface steps back to the synth's own whisper */
     this.retuneCrackle();
     return true;
   },
-  /* the file ran out before the 45 s were up (a short side): the synth takes
-     the rest rather than leaving the room in silence */
+  /* the song reached its natural end — a real .mp3 is as long as it is, so
+     this is the end of the side: the needle lifts, the deck goes dark, the
+     room comes back up and every peer hears the matching `over` packet.
+     (A short file used to hand the rest of the 45 s to the synth; now the
+     file *is* the side, which is the whole point of playing real songs.) */
   vinylAudioEnded() {
     this.vinylAudioOk = false;
     this.vinylAudioPending = false;
+    this.vinylAudioVolume = 0;
+    const el = this.vinylAudio;
+    if (el) { try { el.volume = 0; } catch (e) { /* already silent */ } }
     this.retuneCrackle();
-    return true;
+    if (!this.vinylOn) return false;
+    return this.liftNeedle();
   },
   /* the needle lands in the groove: 140 ms of warm, dull noise at
      VINYL_NEEDLE (0.006 — under a hundredth of full scale). You feel it
@@ -7853,7 +8006,11 @@ const Renderer = {
   },
   drawVisitor(ctx, v, isSelf) {
     const spr = PlayerSprite.get(playerLook(v.lookIndex || 0), v.dir || 'S', v.frame | 0, v.pose || 'idle', 'neutral');
-    const wp = IsoEngine.gridToWorld(v.fx, v.fy, 0);
+    /* the eased position, never the raw wire one: renderX/renderY is what the
+       other player's body actually does between two packets */
+    const vx = (typeof v.renderX === 'number' && isFinite(v.renderX)) ? v.renderX : v.fx;
+    const vy = (typeof v.renderY === 'number' && isFinite(v.renderY)) ? v.renderY : v.fy;
+    const wp = IsoEngine.gridToWorld(vx, vy, 0);
     /* a paired dance moves the same way hers does: the groovy one steps side
        to side on the record's beat, the slow one barely sways at all */
     const bpm = (typeof AudioEngine !== 'undefined' && AudioEngine.pairBpm) ? AudioEngine.pairBpm() : 105;
@@ -9207,7 +9364,8 @@ const App = {
         if (line) { NPCAgent.say(line, 4.2); NPCAgent.emoteNow('note', 3); }
       }
     } else if (typeof Toast !== 'undefined' && I18N && I18N.t) {
-      /* 45 s later the needle lifts itself — say so, then say "off" */
+      /* the side ran out on its own (a song's natural end, or the synth's
+         four bars) — say so, then say "off" */
       Toast.show(I18N.t(snap.over ? 'vinyl.sideOver' : 'vinyl.off'), snap.over ? 'good' : '', 1800);
     }
     if (typeof Multiplayer !== 'undefined' && Multiplayer.active && Multiplayer.broadcastVinyl) {
@@ -10139,10 +10297,17 @@ const VinylPicker = {
     return (typeof AudioEngine !== 'undefined' && AudioEngine.vinylSecondsLeft)
       ? AudioEngine.vinylSecondsLeft() : 0;
   },
+  /* the live side as a clock — "♪ About You · 3:42". A real .mp3 counts down
+     its own length (M:SS), which is why a 3:40 song never reads 0:45. */
+  clock() {
+    if (typeof AudioEngine !== 'undefined' && AudioEngine.vinylClockLeft) return AudioEngine.vinylClockLeft();
+    const s = this.secs();
+    return '0:' + (s < 10 ? '0' : '') + s;
+  },
   rowLabel(tr, i) {
     const title = tr.label || tr.title || '';
     if (this.playing() && (this.index() === i || AudioEngine.vinylTrack === tr)) {
-      return '♪ ' + title + ' · ' + this.secs() + 's';
+      return '♪ ' + title + ' · ' + this.clock();
     }
     return title + (tr.artist ? ' · ' + tr.artist : '');
   },
@@ -10150,7 +10315,7 @@ const VinylPicker = {
     const t = (k, v) => ((typeof I18N !== 'undefined' && I18N.t) ? I18N.t(k, v) : k);
     if (!this.playing() || !AudioEngine.vinylTrack) return t('vinyl.idle');
     const title = AudioEngine.vinylTrack.label || AudioEngine.vinylTrack.title || '';
-    return '♪ ' + title + ' · ' + t('vinyl.remaining', { secs: this.secs() });
+    return '♪ ' + title + ' · ' + t('vinyl.remaining', { secs: this.clock() });
   },
   /* every string the card shows, for tests and for the aria label */
   labels() {
@@ -11089,10 +11254,19 @@ const CursorHijack = {
      {t:'welcome', room, peers:[...], objects:[]}  host snapshot for a guest
      {t:'room_snapshot', at, day, stage, objects:[], npc, npcMood, rel,
       needs, host, peers}                         full state for a late joiner
-     {t:'pos', fx, fy, dir, pose, frame}           movement
+     {t:'pos', fx, fy, dir, pose, frame, dance}   movement: 16 Hz while you
+                                                  walk or dance, at once on a
+                                                  turn/pose change, 1 Hz idle.
+                                                  fx/fy are continuous tiles,
+                                                  never a tile index — the
+                                                  receiver eases towards them.
+                                                  A snapshot never places you.
      {t:'emote', kind} | {t:'hi5'}
      {t:'chat', from, id, name, mid, text}         free text, host and guest
      {t:'npc', kind, emote, line}                  shared roommate reaction
+     {t:'npc_state', routine:{kind,pose,targetId,place,emote,x,y,dir,bubble}}
+     {t:'pair_dance', to, style, active, name, fx, fy, dir}   paired dancing
+     {t:'vinyl', on, trackIndex, remainingMs, durationMs, by}
      {t:'cursor_hijack', targetId, duration}       she confiscated a cursor
      {t:'furn', op:'add'|'move'|'remove'|'state', o:{...}}
      {t:'bye'}
@@ -11105,6 +11279,24 @@ const MP_CHAT = ['Nice place!', 'That sofa works.', 'Are you watering those?', '
 const MP_CHAT_MAX = 80;
 const MP_CHAT_SECS = 5;
 const MP_CHAT_LOG = 15;
+/* ---- how your body reaches the other screen ------------------------------
+   A walk is continuous, so a packet per tile is a stutter: while you move (or
+   dance) `pos` goes out every MP_POS_INTERVAL seconds — 16 Hz, ~60 ms, a
+   handful of bytes — and *immediately* whenever the discrete part changes
+   (facing, pose, which dance). Standing still it is one heartbeat a second,
+   which is all a peer needs to know you are still in the room.
+   On the receiving end nothing ever snaps: every peer keeps `netX/netY` (the
+   last position the wire gave us) and `renderX/renderY` (what is drawn), and
+   the render pair chases the net pair with an exponential ease —
+   alpha = 1 − exp(−MP_POS_LERP · dt), ~0.23 at 60 fps — so a remote avatar
+   glides across the rug instead of teleporting tile by tile. Only a jump
+   bigger than MP_POS_SNAP tiles (a respawn, a room reset) is allowed to
+   teleport, because gliding through a wall would look worse than the cut.  */
+const MP_POS_INTERVAL = 0.06;    /* s between position packets while moving  */
+const MP_POS_IDLE = 1;           /* s between heartbeats while standing still */
+const MP_POS_LERP = 16;          /* the ease: 1 − exp(−16 · dt) per frame    */
+const MP_POS_SNAP = 3;           /* tiles: farther than this and we teleport */
+const MP_POS_SETTLE = 0.01;      /* tiles: close enough to call it arrived   */
 /* the recent-chat log is the one place another player's text reaches innerHTML,
    so every row is escaped on the way in: a guest cannot inject markup and a
    name like "MUM & DAD" or "<3" still reads exactly as it was typed        */
@@ -11300,7 +11492,7 @@ const Multiplayer = {
   active: false, mode: '', room: '', selfId: '', name: 'VISITOR',
   net: null, player: null, visitors: new Map(), sidToVisitor: new Map(), selected: null,
   hostId: '',                       /* a guest's link back to the host's identity */
-  lookIndex: 1, held: new Set(), holdT: 0, netTick: 0,
+  lookIndex: 1, held: new Set(), holdT: 0, netTick: 0, posAcc: 0, posSent: 0, selfSkips: 0,
   forceLoopback: false, applyingRemote: 0, _peerPromise: null, panelOpen: false,
   /* connection health: one attempt gets connectTimeoutMs, then two silent retries */
   connecting: false, reconnects: 0, connectTimeoutMs: MP_CONNECT_TIMEOUT_MS, _connectT: 0,
@@ -11820,7 +12012,11 @@ const Multiplayer = {
     const idx = clamp((look | 0) || 0, 0, MP_LOOKS - 1);
     return {
       id, name: String(name || 'VISITOR').slice(0, 12).toUpperCase(), lookIndex: idx, remote: true,
-      fx: 5.5, fy: 8.5, tx: 5.5, ty: 8.5, tileX: 5, tileY: 8, dir: 'S', pose: 'idle', frame: 0,
+      /* fx/fy are what is drawn (they mirror renderX/renderY), tx/ty are the
+         classic names for "where the wire says they are", and netX/netY is the
+         same number spelled the way the interpolation reads it */
+      fx: 5.5, fy: 8.5, tx: 5.5, ty: 8.5, netX: 5.5, netY: 8.5, renderX: 5.5, renderY: 8.5,
+      tileX: 5, tileY: 8, dir: 'S', pose: 'idle', frame: 0, dance: '',
       animT: Math.random() * 4, emote: null, emoteT: 0, bubble: '', bubbleUntil: 0, lastAt: SimulationClock.elapsed
     };
   },
@@ -11838,10 +12034,13 @@ const Multiplayer = {
     /* sid-keyed traffic only comes from the host, so its first hello names it */
     if (this.mode === 'join' && sid && !this.hostId) this.hostId = id;
     if (sid) this.sidToVisitor.set(sid, id);
+    /* A hello is the only packet allowed to *place* an avatar, and only the
+       first one: a re-hello (a reconnect, or a snapshot that repeats what we
+       already know) must never teleport somebody who has walked since. */
     if (typeof msg.fx === 'number' && Number.isFinite(msg.fx)) {
-      v.fx = v.tx = msg.fx;
-      v.fy = v.ty = (typeof msg.fy === 'number' && Number.isFinite(msg.fy)) ? msg.fy : v.fy;
-      v.tileX = Math.floor(v.fx); v.tileY = Math.floor(v.fy);
+      const ny = (typeof msg.fy === 'number' && Number.isFinite(msg.fy)) ? msg.fy : v.fy;
+      if (fresh) this.placeVisitor(v, msg.fx, ny);
+      else this.steerVisitor(v, msg.fx, ny);
     }
     if (msg.dir) v.dir = msg.dir;
     if (this.mode === 'host' && sid) {
@@ -12002,16 +12201,9 @@ const Multiplayer = {
         }
       }
       /* the host is the first identity a joiner meets */
-      if (msg.host && msg.host.from && msg.host.from !== this.selfId) {
-        this.addVisitor({ t: 'hello', from: msg.host.from, name: msg.host.name, look: msg.host.look,
-          fx: msg.host.fx, fy: msg.host.fy, dir: msg.host.dir }, 'host');
-      }
+      if (msg.host) this.applyPeerEntry(msg.host, 'host');
       if (Array.isArray(msg.peers)) {
-        for (const peer of msg.peers) {
-          if (!peer || !peer.from || peer.from === this.selfId) continue;
-          this.addVisitor({ t: 'hello', from: peer.from, name: peer.name, look: peer.look,
-            fx: peer.fx, fy: peer.fy, dir: peer.dir }, null);
-        }
+        for (const peer of msg.peers) this.applyPeerEntry(peer, null);
       }
       this.respawnIfStuck();
       /* a snapshot from an older client may carry props without a parent */
@@ -12020,6 +12212,20 @@ const Multiplayer = {
     this.applyingRemote--;
     this.updatePill(); this.updateList(); this.updatePanel();
     return true;
+  },
+  /* one line of somebody else's presence, from a snapshot or a welcome.
+     The local player is never adopted: `msg.host.from` or a `peers` entry can
+     name *you*, and those coordinates are a stale echo of where you were when
+     the host built the packet — taking them is exactly the rubber-band the
+     old code showed. You are the authority on your own body. */
+  applyPeerEntry(peer, sid) {
+    if (!peer || !peer.from) return null;
+    if (peer.from === this.selfId) {
+      this.selfSkips = (this.selfSkips | 0) + 1;
+      return null;
+    }
+    return this.addVisitor({ t: 'hello', from: peer.from, name: peer.name, look: peer.look,
+      fx: peer.fx, fy: peer.fy, dir: peer.dir }, sid || null);
   },
   /* the flat you walked into may be furnished where you were standing */
   respawnIfStuck() {
@@ -12077,10 +12283,7 @@ const Multiplayer = {
   },
   onWelcome(msg) {
     if (Array.isArray(msg.peers)) {
-      for (const p of msg.peers) {
-        if (!p || !p.from || p.from === this.selfId) continue;
-        this.addVisitor({ t: 'hello', from: p.from, name: p.name, look: p.look, fx: p.fx, fy: p.fy, dir: p.dir }, null);
-      }
+      for (const p of msg.peers) this.applyPeerEntry(p, null);
     }
     if (Array.isArray(msg.objects)) this.applySnapshot(msg.objects);
     this.applyNpcSnapshot(msg.npc);
@@ -12088,15 +12291,53 @@ const Multiplayer = {
     if (msg.scores) this.applyScoresSnapshot(msg.scores);
     this.respawnIfStuck();
   },
+  /* ---- presence on the floor: the net target vs. what is drawn --------
+     Two numbers per visitor, never one. `steerVisitor` only ever moves the
+     target an avatar is easing towards; `placeVisitor` puts it down somewhere
+     outright (first sight, a respawn). Everything else — the ease below, the
+     sprite, the pair glow — reads renderX/renderY, so what another player
+     does between two packets is a glide, not a stutter. */
+  placeVisitor(v, x, y) {
+    if (!v || typeof x !== 'number' || !isFinite(x)) return false;
+    const ny = (typeof y === 'number' && isFinite(y)) ? y : v.fy;
+    v.netX = x; v.netY = ny;
+    v.tx = x; v.ty = ny;
+    v.renderX = x; v.renderY = ny;
+    v.fx = x; v.fy = ny;
+    v.tileX = clamp(Math.floor(x), 0, ROOM_W - 1);
+    v.tileY = clamp(Math.floor(ny), 0, ROOM_H - 1);
+    return true;
+  },
+  steerVisitor(v, x, y) {
+    if (!v || typeof x !== 'number' || !isFinite(x)) return false;
+    const ny = (typeof y === 'number' && isFinite(y)) ? y : v.netY;
+    v.netX = x; v.netY = ny;
+    v.tx = x; v.ty = ny;
+    /* a jump of more than MP_POS_SNAP tiles is not a walk (a respawn, a room
+       reset): cut to it, because gliding through a wall looks worse */
+    const rx = (typeof v.renderX === 'number') ? v.renderX : x;
+    const ry = (typeof v.renderY === 'number') ? v.renderY : ny;
+    if (Math.hypot(x - rx, ny - ry) > MP_POS_SNAP) this.placeVisitor(v, x, ny);
+    return true;
+  },
   applyRemotePos(msg) {
+    if (!msg || !msg.from) return false;
+    /* never your own body: the host relays packets back down the pipe, and a
+       stale echo must not pull the local player backwards */
+    if (msg.from === this.selfId) return false;
     const v = this.visitors.get(msg.from);
-    if (!v) return;
-    if (typeof msg.fx === 'number' && Number.isFinite(msg.fx)) v.tx = msg.fx;
-    if (typeof msg.fy === 'number' && Number.isFinite(msg.fy)) v.ty = msg.fy;
+    if (!v) return false;
+    const x = (typeof msg.fx === 'number' && Number.isFinite(msg.fx)) ? msg.fx
+      : (typeof msg.x === 'number' && Number.isFinite(msg.x)) ? msg.x : null;
+    const y = (typeof msg.fy === 'number' && Number.isFinite(msg.fy)) ? msg.fy
+      : (typeof msg.y === 'number' && Number.isFinite(msg.y)) ? msg.y : null;
+    if (x !== null) this.steerVisitor(v, x, y);
     if (msg.dir) v.dir = msg.dir;
     if (msg.pose) v.pose = msg.pose;
     if (typeof msg.frame === 'number') v.frame = msg.frame | 0;
+    if (typeof msg.dance === 'string') v.dance = msg.dance;
     v.lastAt = SimulationClock.elapsed;
+    return true;
   },
   applyRemoteEmote(msg) {
     const v = this.visitors.get(msg.from);
@@ -12311,13 +12552,29 @@ const Multiplayer = {
       index: (s.index | 0),
       id: String(s.id || (crate && crate.id) || ''),
       song: String(s.label || (crate && crate.title) || ''),
-      /* how much of the 45-second side is left travels with the song, so a
-         guest hears the platter exactly where the room already is */
+      /* how much of the side is left travels with the song — and how long the
+         side *is*, because a packet may promise a 3:40 file: the guest clamps
+         nothing to 45 s and can seek by the same arithmetic as the host */
       playing: !!s.on,
       trackIndex: (s.index | 0),
       remainingMs: Math.max(0, Math.round(s.remainingMs || 0)),
-      durationMs: AudioEngine.VINYL_DURATION_MS || 45000
+      durationMs: Math.max(0, Math.round(s.durationMs || AudioEngine.vinylDurationMs() || 45000))
     };
+  },
+  broadcastVinyl(state) {
+    if (!this.active || this.applyingRemote > 0) return false;
+    const v = state && state.on !== undefined ? state : this.vinylState();
+    const mine = this.vinylState();
+    const left = (typeof v.remainingMs === 'number' && Number.isFinite(v.remainingMs))
+      ? Math.max(0, Math.round(v.remainingMs)) : mine.remainingMs;
+    this.send({
+      t: 'vinyl',
+      on: !!v.on, index: (v.index | 0),
+      playing: !!v.on, trackIndex: (v.index | 0), remainingMs: left,
+      durationMs: mine.durationMs,
+      by: String(v.by || '')
+    });
+    return true;
   },
   broadcastVinyl(state) {
     if (!this.active || this.applyingRemote > 0) return false;
@@ -12342,8 +12599,9 @@ const Multiplayer = {
       const raw = (typeof v.trackIndex === 'number' && Number.isFinite(v.trackIndex)) ? v.trackIndex : v.index;
       const index = (typeof raw === 'number' && Number.isFinite(raw)) ? (raw | 0) : 0;
       const left = (typeof v.remainingMs === 'number' && Number.isFinite(v.remainingMs)) ? v.remainingMs : undefined;
+      const dur = (typeof v.durationMs === 'number' && Number.isFinite(v.durationMs) && v.durationMs > 0) ? v.durationMs : undefined;
       /* a remote drop restarts the named side; a remote lift is a plain stop */
-      AudioEngine.setVinyl(on, { trackIndex: index, remote: true, restart: on, remainingMs: left });
+      AudioEngine.setVinyl(on, { trackIndex: index, remote: true, restart: on, remainingMs: left, durationMs: dur });
       /* the badge and the needle both read the furniture, so keep it honest */
       const deck = GridWorld.objects.find(o => o.type === 'recordPlayer' && !o.hidden);
       if (deck) deck.state = on ? 1 : 0;
@@ -12421,7 +12679,9 @@ const Multiplayer = {
     }
     AudioEngine.foley('clink');
     Toast.show(I18N.t(s === 'romantic' ? 'pair.romantic' : 'pair.groovy', { name: v.name }), 'good', 2400);
-    if (this.active) this.send({ t: 'pair_dance', from: this.selfId, to: v.id, style: s, active: true, name: this.name });
+    if (this.active) this.send({ t: 'pair_dance', from: this.selfId, to: v.id, style: s, active: true, name: this.name,
+      fx: p ? Math.round(p.fx * 100) / 100 : undefined, fy: p ? Math.round(p.fy * 100) / 100 : undefined,
+      dir: p ? p.dir : undefined });
     return true;
   },
   endPairDance(silent) {
@@ -12457,6 +12717,13 @@ const Multiplayer = {
       since: SimulationClock.elapsed, bpm: AudioEngine.pairBpm(), t: 0, remote: true
     };
     const p = this.player;
+    /* the partner's own packet carries where they were when they started, so
+       the dance is right on this screen *now* — both bodies step up together
+       instead of waiting for the next room_snapshot to catch up */
+    if (v && typeof msg.fx === 'number' && Number.isFinite(msg.fx)) {
+      this.steerVisitor(v, msg.fx, typeof msg.fy === 'number' && Number.isFinite(msg.fy) ? msg.fy : v.netY);
+      if (msg.dir) v.dir = msg.dir;
+    }
     if (v) {
       v.pose = this.pairPose(s);
       if (p) v.dir = PlayerAvatar.dirTo(p.fx - v.fx, p.fy - v.fy) || v.dir;
@@ -12684,32 +12951,68 @@ const Multiplayer = {
       const partner = this.visitors.get(this.pairDance.partner);
       if (partner) p.dir = PlayerAvatar.dirTo(partner.fx - p.fx, partner.fy - p.fy) || p.dir;
     }
-    if (!this.active || this.netTick < 0.1) return;
-    this.netTick = 0;
-    const key = Math.round(p.fx * 10) + ',' + Math.round(p.fy * 10) + ',' + p.dir + ',' + p.pose;
-    if (key === this._lastPosKey) return;
-    this._lastPosKey = key;
+    if (!this.active) return;
+    /* ---- the wire: 16 Hz while you move, instantly on a visible change, 1 Hz
+       when you are just standing there --------------------------------------
+       `shape` is the part a viewer can *see* switch (facing, pose, which
+       dance): a change there goes out in the same frame, so a turn or the
+       start of a dance lands on the other screen at once. Between those, a
+       continuous walk is streamed every MP_POS_INTERVAL (60 ms, 16 Hz) rather
+       than once per tile, and the receiver eases between the packets — that
+       pair of changes is what kills the rubber-banding. Idle is one heartbeat
+       a second, which is all a peer needs to know you are still here. */
+    const dance = this.pairDance ? String(this.pairDance.style) : '';
+    const shape = p.dir + '|' + p.pose + '|' + dance;
+    const turned = shape !== this._lastPosKey;
+    this.posAcc = (this.posAcc || 0) + dt;
+    const travelling = moving || !!dance;
+    const due = turned || this.posAcc >= (travelling ? MP_POS_INTERVAL : MP_POS_IDLE);
+    if (!due) return;
+    this.posAcc = 0;
+    this._lastPosKey = shape;
+    this.posSent = (this.posSent | 0) + 1;
     this.send({
-      t: 'pos', fx: Math.round(p.fx * 100) / 100, fy: Math.round(p.fy * 100) / 100,
-      dir: p.dir, pose: p.pose, frame: p.frame
+      t: 'pos',
+      fx: Math.round(p.fx * 100) / 100, fy: Math.round(p.fy * 100) / 100,   /* continuous, not a tile */
+      dir: p.dir, pose: p.pose, frame: p.frame, dance: dance
     });
   },
+  /* every visitor glides: renderX/renderY ease towards netX/netY with
+     alpha = 1 − exp(−MP_POS_LERP · dt) — framerate-independent, so a 144 Hz
+     laptop and a 30 fps phone land on the same curve — and fx/fy follow, which
+     is what the sprite, the nametag, the pair glow and the clickable hit box
+     all read. Standing still costs one subtraction; nothing is ever snapped
+     mid-walk, so the other screen shows a body walking, not a slideshow. */
   tickVisitors(dt) {
+    const step = (dt > 0 && isFinite(dt)) ? dt : 0;
+    const alpha = step > 0 ? (1 - Math.exp(-MP_POS_LERP * step)) : 0;
     for (const v of this.visitors.values()) {
-      v.animT = (v.animT || 0) + dt;
-      const dx = v.tx - v.fx, dy = v.ty - v.fy;
+      v.animT = (v.animT || 0) + step;
+      /* anything that still writes the classic tx/ty (older code paths, tests)
+         steers the avatar too, instead of being silently ignored */
+      if (typeof v.tx === 'number' && v.tx !== v.netX) v.netX = v.tx;
+      if (typeof v.ty === 'number' && v.ty !== v.netY) v.netY = v.ty;
+      const nx = (typeof v.netX === 'number' && isFinite(v.netX)) ? v.netX : v.fx;
+      const ny = (typeof v.netY === 'number' && isFinite(v.netY)) ? v.netY : v.fy;
+      let rx = (typeof v.renderX === 'number' && isFinite(v.renderX)) ? v.renderX : nx;
+      let ry = (typeof v.renderY === 'number' && isFinite(v.renderY)) ? v.renderY : ny;
+      const dx = nx - rx, dy = ny - ry;
       const d = Math.sqrt(dx * dx + dy * dy);
-      if (d > 1e-3) {
-        const step = Math.min(d, 5.5 * dt);
-        v.fx += (dx / d) * step;
-        v.fy += (dy / d) * step;
+      if (d <= MP_POS_SETTLE || alpha <= 0) { rx = nx; ry = ny; }
+      else { rx += dx * alpha; ry += dy * alpha; }
+      v.renderX = rx; v.renderY = ry;
+      v.fx = rx; v.fy = ry;
+      v.tileX = clamp(Math.floor(rx), 0, ROOM_W - 1);
+      v.tileY = clamp(Math.floor(ry), 0, ROOM_H - 1);
+      /* the pose the other player is holding wins (a dance, a nap-less sit);
+         only a body still travelling is shown mid-step */
+      const dancing = v.pose === 'groove' || v.pose === 'slowdance';
+      if (d > MP_POS_SETTLE * 5 && !dancing) {
         v.pose = 'walk';
         v.frame = Math.floor(v.animT * 8) % 4;
         const dir = PlayerAvatar.dirTo(dx, dy);
         if (dir) v.dir = dir;
       } else if (v.pose === 'walk') { v.pose = 'idle'; v.frame = 0; }
-      v.tileX = clamp(Math.floor(v.fx), 0, ROOM_W - 1);
-      v.tileY = clamp(Math.floor(v.fy), 0, ROOM_H - 1);
       if (v.emote && v.emoteT && v.emoteT < SimulationClock.elapsed) v.emote = null;
       if (v.bubble && v.bubbleUntil && v.bubbleUntil < SimulationClock.elapsed) v.bubble = '';
     }

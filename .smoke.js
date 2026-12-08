@@ -3228,7 +3228,7 @@ test('vinyl: the picker pins the exact sleeve, ducks the room and lifts at 45s',
     const mix = AudioEngine.applyVinylMix();
     if (!(chose && AudioEngine.vinylOn === true && AudioEngine.vinylTrack &&
       AudioEngine.vinylTrack.id === crate[i] && (AudioEngine.vinylIndex | 0) === i)) pinned = false;
-    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS)) full = false;
+    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_FALLBACK_DURATION_MS)) full = false;
     if (!(Math.abs(mix.ambient - AudioEngine.AMBIENT_LEVEL * AudioEngine.VINYL_DUCK) < 1e-9 &&
       mix.vinyl === AudioEngine.VINYL_LEVEL)) ducked = false;
     if ((deck.state | 0) !== 1) pinned = false;          /* the deck comes on with it */
@@ -3240,13 +3240,13 @@ test('vinyl: the picker pins the exact sleeve, ducks the room and lifts at 45s',
   const shown = VinylPicker.labels();
   const rows = shown.rows;
   const marked = rows.length === crate.length &&
-    rows[2].indexOf('♪') === 0 && rows[2].indexOf('45s') > 0 && rows[0].indexOf('♪') !== 0 &&
+    rows[2].indexOf('♪') === 0 && rows[2].indexOf('0:45') > 0 && rows[0].indexOf('♪') !== 0 &&
     shown.now.indexOf('♪') === 0;
   /* 3. the side runs out on its own after 45 s of frame time */
   const step = 0.5;
   let ticks = 0;
   while (AudioEngine.vinylOn && ticks < 200) { AudioEngine.tickVinyl(step); ticks++; }
-  const ranOut = ticks === Math.ceil(AudioEngine.VINYL_DURATION_MS / 1000 / step);
+  const ranOut = ticks === Math.ceil(AudioEngine.VINYL_FALLBACK_DURATION_MS / 1000 / step);
   const deckOff = (deck.state | 0) === 0 && AudioEngine.vinylOn === false &&
     AudioEngine.vinylRemaining === 0;
   const restored = Math.abs(AudioEngine.applyVinylMix().ambient - AudioEngine.AMBIENT_LEVEL) < 1e-9;
@@ -3260,7 +3260,7 @@ test('vinyl: the picker pins the exact sleeve, ducks the room and lifts at 45s',
     AudioEngine.vinylSecondsLeft() === 15;
   VinylPicker.choose(2);
   const rewound = AudioEngine.vinylOn === true && AudioEngine.vinylTrack.id === 'robbers' &&
-    AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS;
+    AudioEngine.vinylRemaining === AudioEngine.VINYL_FALLBACK_DURATION_MS;
   /* 5. Stop lifts the needle and hands the room back */
   const stopped = VinylPicker.stop() === true && AudioEngine.vinylOn === false &&
     (deck.state | 0) === 0 && AudioEngine.vinylRemaining === 0 &&
@@ -3292,7 +3292,7 @@ test('vinyl: the picker pins the exact sleeve, ducks the room and lifts at 45s',
     ' deckOff=' + deckOff + ' restored=' + restored + ' noCard=' + noCard +
     ' over=' + overSaid + ' half=' + halfWay + ' rewound=' + rewound + ' stopped=' + stopped +
     ' i18n=' + localized + ' rows=' + JSON.stringify(rows) + ' say=' + JSON.stringify(said));
-  'PASS crate=' + labels.join('>') + ' side=' + (AudioEngine.VINYL_DURATION_MS / 1000) + 's' +
+  'PASS crate=' + labels.join('>') + ' side=' + (AudioEngine.VINYL_FALLBACK_DURATION_MS / 1000) + 's' +
     ' ticks=' + ticks + ' rows=' + rows.join(' | ') + ' i18n=' + i18n.length;
 `));
 
@@ -3334,7 +3334,7 @@ test('vinyl: she draws a random sleeve of her own and the wire carries the side'
     NPCAgent.onArrive(GridWorld);
     const tr = AudioEngine.vinylTrack;
     if (!tr || AudioEngine.vinylOn !== true) { npcOk = false; break; }
-    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_DURATION_MS)) full = false;
+    if (!(AudioEngine.vinylRemaining === AudioEngine.VINYL_FALLBACK_DURATION_MS)) full = false;
     if (deck && (deck.state | 0) !== 1) npcOk = false;
     if (said.length === 0 || said[said.length - 1].by !== 'npc') npcOk = false;
     /* she says a line about *that* record, out of the localized pool */
@@ -3359,10 +3359,10 @@ test('vinyl: she draws a random sleeve of her own and the wire carries the side'
   const beat = packets[packets.length - 1] || {};
   const heap = Multiplayer.vinylState();
   const wire = first.t === 'vinyl' && first.playing === true && first.trackIndex === 1 &&
-    first.remainingMs === AudioEngine.VINYL_DURATION_MS &&
+    first.remainingMs === AudioEngine.VINYL_FALLBACK_DURATION_MS &&
     beat.t === 'vinyl' && beat.playing === true && beat.trackIndex === 1 &&
     beat.remainingMs === 25000 && heap.trackIndex === 1 && heap.remainingMs === 25000 &&
-    heap.durationMs === AudioEngine.VINYL_DURATION_MS &&
+    heap.durationMs === AudioEngine.VINYL_FALLBACK_DURATION_MS &&
     AudioEngine.vinylSnapshot().playing === true &&
     AudioEngine.vinylSnapshot().remainingMs === 25000;
   Multiplayer.send = realSend; Multiplayer.active = realActive;
@@ -3825,15 +3825,18 @@ const vinylAudioStubs = `
   }
   /* one <audio> stand-in: it records src/preload/crossOrigin/volume/currentTime
      and answers play() three ways — 'ok', 'reject' (an autoplay block, whose
-     rejection handler it proves was attached) or 'throw' */
+     rejection handler it proves was attached) or 'throw'.
+     Its duration stays NaN until .meta(seconds) fires the metadata events, the
+     way a real element reports the length of the file it just loaded */
   function FakeAudio() {
     const el = {
       src: '', preload: '', crossOrigin: '', loop: true, muted: false,
-      volume: 1, currentTime: 0, paused: true, ended: false, readyState: 4,
+      volume: 1, currentTime: 0, duration: NaN, paused: true, ended: false, readyState: 4,
       plays: 0, handled: false, loaded: 0,
-      onerror: null, onended: null,
+      onerror: null, onended: null, onloadedmetadata: null, ondurationchange: null,
       play() {
         el.plays++;
+        el.ended = false;             /* play() after an end starts it again */
         const mode = FakeAudio.mode;      /* read live, so a test can flip it */
         if (mode === 'throw') throw new Error('play() refused');
         el.paused = false;
@@ -3847,7 +3850,15 @@ const vinylAudioStubs = `
         return { then(ok) { if (typeof ok === 'function') ok(); return { catch() {} }; } };
       },
       pause() { el.paused = true; },
-      load() { el.loaded++; }
+      load() { el.loaded++; },
+      /* the file's own metadata: it says how long the song is, and both events
+         a browser would fire go off in the order it fires them */
+      meta(seconds) {
+        el.duration = seconds;
+        if (typeof el.onloadedmetadata === 'function') el.onloadedmetadata();
+        if (typeof el.ondurationchange === 'function') el.ondurationchange();
+        return el.duration;
+      }
     };
     FakeAudio.made.push(el);
     return el;
@@ -4091,7 +4102,7 @@ test('vinyl: a late joiner seeks the same .mp3 to the same second', () => run(`
   const wire = Multiplayer.vinylState();
   const wired = wire.on === true && wire.playing === true && wire.trackIndex === 1 &&
     wire.index === 1 && wire.remainingMs === 33000 &&
-    wire.durationMs === AudioEngine.VINYL_DURATION_MS;
+    wire.durationMs === AudioEngine.VINYL_FALLBACK_DURATION_MS;
   let snapVinyl = null;
   try { snapVinyl = Multiplayer.roomSnapshot().vinyl; } catch (e) { snapVinyl = null; }
   const inSnapshot = !!snapVinyl && snapVinyl.trackIndex === 1 && snapVinyl.remainingMs === 33000;
@@ -4208,6 +4219,127 @@ test('vinyl: the .mp3 keeps a warm surface and the arm ticks when it lifts', () 
     AudioEngine.VINYL_SURFACE_POP + ' lift=' + AudioEngine.VINYL_LIFT +
     ' mute=instant+silent resume=warm';
 `));
+
+
+/* ---- VINYL: a real .mp3 plays to its own end, not 45 s --------------------
+   The old clock cut every side off at VINYL_DURATION_MS (45 s), which is a
+   loop length, not a song: About You is 3:40. Now the element's own metadata
+   and clock are the side — durationMs is 220000, the picker counts down in
+   real M:SS, the last two seconds fade, and the needle lifts when the file
+   says `ended`. The synth band, which has no end of its own, still stops at
+   VINYL_FALLBACK_DURATION_MS. */
+test('vinyl: a real .mp3 plays its whole length, fades the last 2 s and lifts on ended', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  const deck = GridWorld.findAll('recordPlayer')[0];
+  const deckState = deck ? deck.state | 0 : 0;
+  const said = [];
+  vinylRig('ok');
+  AudioEngine.onVinyl = s => said.push(s);
+  const fallback = AudioEngine.VINYL_FALLBACK_DURATION_MS;
+
+  /* 1. the metadata is the side: 220 s, and the picker says 3:40 */
+  AudioEngine.setVinyl(true, { trackIndex: 0 });
+  AudioEngine.stopVinylTimer();
+  if (deck) deck.state = 1;              /* the deck lights up with the drop */
+  const el = AudioEngine.vinylAudio;
+  const dropped = !!el && el.src === 'assets/about-you.mp3' && el.paused === false &&
+    AudioEngine.vinylRemaining === fallback;          /* nothing known yet */
+  el.meta(220);
+  const learned = AudioEngine.vinylDurationMs() === 220000 &&
+    AudioEngine.vinylRemaining === 220000 &&
+    AudioEngine.vinylSnapshot().durationMs === 220000 &&
+    AudioEngine.vinylClockLeft() === '3:40';
+  const row = VinylPicker.rowLabel(AudioEngine.vinylTrack, 0);
+
+  /* 2. forty-five seconds in — where the old code cut it — it is still playing */
+  el.currentTime = 45;
+  const tick45 = AudioEngine.tickVinyl(0.5);
+  const rem45 = AudioEngine.vinylRemaining, clock45 = AudioEngine.vinylClockLeft();
+  const stillOn45 = tick45 === false && AudioEngine.vinylOn === true && rem45 === 175000 &&
+    clock45 === '2:55' && (!deck || (deck.state | 0) === 1) &&
+    said.filter(s => s.on === false).length === 0;
+
+  /* 3. the fade is the song's own last two seconds, not the timer's */
+  const volAt = (at) => { el.currentTime = at; AudioEngine.tickVinyl(0.1); return el.volume; };
+  const v3 = volAt(217);        /* 3.0 s left: full */
+  const v2 = volAt(218.5);      /* 1.5 s left: 0.75 of the level */
+  const v1 = volAt(219.8);      /* 0.2 s left: nearly silent */
+  const faded = Math.abs(v3 - AudioEngine.VINYL_AUDIO_VOLUME) < 1e-9 &&
+    Math.abs(v2 - Math.round(AudioEngine.VINYL_AUDIO_VOLUME * 0.75 * 10000) / 10000) < 1e-9 &&
+    v1 > 0 && v1 < 0.12;
+
+  /* 4. the song ends: the needle lifts itself, the deck goes dark, the room is told */
+  const liftsBefore = AudioEngine.vinylLifts | 0;
+  el.currentTime = 220;
+  el.ended = true;
+  const endedReturn = AudioEngine.vinylAudioEnded();
+  const lifted = endedReturn === true && AudioEngine.vinylOn === false &&
+    AudioEngine.vinylRemaining === 0 && (!deck || (deck.state | 0) === 0) &&
+    el.paused === true && el.currentTime === 0 && el.volume === 0 &&
+    (AudioEngine.vinylLifts | 0) === liftsBefore + 1;
+  const overSaid = said.length > 0 && said[said.length - 1].on === false &&
+    said[said.length - 1].over === true;
+  /* the frame clock agrees even if the ended event never reaches us */
+  AudioEngine.setVinyl(true, { trackIndex: 0, restart: true });
+  AudioEngine.stopVinylTimer();
+  const el2 = AudioEngine.vinylAudio;
+  el2.meta(220); el2.currentTime = 220;
+  const byClock = AudioEngine.tickVinyl(0.5) === true && AudioEngine.vinylOn === false &&
+    (!deck || (deck.state | 0) === 0);
+
+  /* 5. the offline synth band is still exactly 45 s — and the element left
+        over from the song that just ended must not "end" this new side */
+  AudioEngine.vinylAudioBad['assets/robbers.mp3'] = 'media';
+  AudioEngine.setVinyl(true, { trackIndex: 2, restart: true });
+  AudioEngine.stopVinylTimer();
+  const noElement = AudioEngine.vinylAudioCurrent() === null &&
+    AudioEngine.vinylAudioDuration() === 0;
+  let synthTicks = 0;
+  while (AudioEngine.vinylOn && synthTicks < 400) { AudioEngine.tickVinyl(0.5); synthTicks++; }
+  const synthSide = noElement && synthTicks === Math.ceil(fallback / 1000 / 0.5) &&
+    AudioEngine.vinylDurationMs() === fallback &&
+    AudioEngine.vinylRemaining === 0;
+
+  /* 6. the wire carries the real length, and a guest seeks by it */
+  AudioEngine.vinylAudioBad = {};
+  AudioEngine.setVinyl(true, { trackIndex: 2 });
+  AudioEngine.stopVinylTimer();
+  AudioEngine.vinylAudio.meta(200);
+  AudioEngine.vinylAudio.currentTime = 60;
+  AudioEngine.tickVinyl(0.1);
+  const wire = Multiplayer.vinylState();
+  const wired = wire.durationMs === 200000 && wire.remainingMs === 140000;
+  AudioEngine.vinylAudio = null; AudioEngine.vinylAudioSrc = '';
+  Multiplayer.applyVinylState({ on: true, playing: true, trackIndex: 2,
+    remainingMs: wire.remainingMs, durationMs: wire.durationMs });
+  AudioEngine.stopVinylTimer();
+  const gEl = AudioEngine.vinylAudio;
+  const guestAt = gEl ? gEl.currentTime : -1;
+  const guestRem = AudioEngine.vinylRemaining;
+  const guestSide = AudioEngine.vinylSideMs;
+  const guestSeek = !!gEl && gEl.src === 'assets/robbers.mp3' &&
+    Math.abs(guestAt - 60) < 0.001 && guestRem === 140000;
+
+  /* put the room back exactly as it was */
+  AudioEngine.setVinyl(false);
+  AudioEngine.stopVinylTimer();
+  if (deck) deck.state = deckState;
+  vinylTeardown(hadAC);
+  const ok = dropped && learned && row.indexOf('3:40') > 0 && stillOn45 &&
+    faded && lifted && overSaid && byClock && synthSide && wired && guestSeek;
+  if (!ok) throw new Error('dropped=' + dropped + ' learned=' + learned + ' row=' + row +
+    ' on45=' + stillOn45 + '/' + tick45 + ',' + rem45 + ',' + clock45 + ',deck=' + (deck ? deck.state : 'x') +
+    ' fade=' + [v3, v2, v1].join('/') + ' lifted=' + lifted +
+    ' over=' + overSaid + ' byClock=' + byClock + ' synth=' + synthSide + '/' + synthTicks +
+    ' wire=' + JSON.stringify(wire) + ' seek=' + guestAt + '/' + guestRem + '/side=' + guestSide +
+    ' plays=' + (gEl ? gEl.plays : -1));
+  'PASS 220s side kept past 45s, label=' + row +
+    ' fade=' + [v3, v2, v1].join('>') + ' ended=lifts+over synth=' + (fallback / 1000) + 's' +
+    ' wire=' + wire.durationMs + 'ms seek=' + Math.round(guestAt) + 's';
+`));
+
+
 
 
 /* ---- NPC ROUTINE: cook, eat, nap (bed and sofa), dance to the record -----
@@ -4503,6 +4635,133 @@ test('pair dance: groovy and romantic sync across peers and walking away ends it
     'notes=' + (kept ? 'stream' : 'once') + ' both=in-sync walk-away=ends ' +
     'stop=dance-off npc_state=nap@bed';
 `));
+/* ---- MP SYNC: 16 Hz positions, a body that glides, and you stay yours -----
+   The rubber-banding in the video had three causes: a position packet per
+   *tile*, a remote avatar that snapped to each new tile, and snapshots that
+   put the local player back where the host last saw them. All three are
+   pinned here: the send throttle while walking (60 ms), the immediate flush
+   on a turn, the 1 Hz idle heartbeat, the exponential ease of renderX/renderY
+   towards netX/netY (framerate-independent), the teleport that only happens
+   past MP_POS_SNAP tiles, the guards that keep a room_snapshot or an echoed
+   pos packet off your own body, and a pair_dance that lands with both bodies
+   in place without waiting for the next snapshot. */
+test('mp sync: 16 Hz while walking, glides between packets, and you stay yours', () => run(`
+  ${mpClient}
+  const G1 = freshClient('GUEST1');
+  Multiplayer.start('host', 'SYN1');
+  G1.start('join', 'SYN1');
+  const me = Multiplayer.player;
+  const guest = Multiplayer.visitors.get(G1.selfId);
+  if (!me || !guest) throw new Error('the guest never reached the room');
+  const FPS = 60, DT = 1 / FPS;
+
+  /* 1. walking streams pos at ~16 Hz — a continuous position, not a tile */
+  const sent = [];
+  const realSend = Multiplayer.send;
+  Multiplayer.send = m => { sent.push(m); return true; };
+  const grid = GridWorld.solidGrid();
+  let dest = null;
+  for (let y = 0; y < ROOM_H && !dest; y++) for (let x = 0; x < ROOM_W; x++) {
+    if (grid[y * ROOM_W + x]) continue;
+    if (Math.hypot(x - me.tileX, y - me.tileY) < 3) continue;
+    if (Pathfinder.find(me.tileX, me.tileY, x, y, grid, 900)) { dest = { x, y }; break; }
+  }
+  if (!dest) throw new Error('no walkable tile three tiles away');
+  Multiplayer.posAcc = 0; Multiplayer._lastPosKey = '';
+  Multiplayer.goTo(dest.x, dest.y);
+  sent.length = 0;
+  for (let i = 0; i < FPS; i++) Multiplayer.frame(DT);
+  const walkPkts = sent.filter(m => m.t === 'pos');
+  const streamed = walkPkts.length >= 12 && walkPkts.length <= 20 && MP_POS_INTERVAL === 0.06;
+  const continuous = walkPkts.some(m => {
+    const fx = m.fx - Math.floor(m.fx), fy = m.fy - Math.floor(m.fy);
+    return Math.abs(fx - 0.5) > 0.02 || Math.abs(fy - 0.5) > 0.02;
+  });
+
+  /* 2. a turn goes out in the same frame, with no throttle in the way */
+  me.path = [];
+  Multiplayer.frame(DT);
+  sent.length = 0;
+  me.dir = me.dir === 'N' ? 'E' : 'N';
+  Multiplayer.frame(DT);
+  const instant = sent.filter(m => m.t === 'pos').length === 1;
+
+  /* 3. standing still is one heartbeat a second, not silence and not a flood */
+  sent.length = 0;
+  for (let i = 0; i < FPS * 2; i++) Multiplayer.frame(DT);
+  const beats = sent.filter(m => m.t === 'pos').length;
+  const calm = beats >= 1 && beats <= 3;
+  Multiplayer.send = realSend;
+
+  /* 4. the guest's copy of you eases towards the wire, frame by frame */
+  const v = G1.visitors.get(Multiplayer.selfId);
+  G1.placeVisitor(v, 5.5, 8.5);
+  G1.steerVisitor(v, 7.5, 8.5);
+  const d0 = Math.hypot(v.netX - v.renderX, v.netY - v.renderY);
+  const jumps = [];
+  for (let i = 0; i < 40; i++) {
+    const px = v.renderX, py = v.renderY;
+    G1.tickVisitors(DT);
+    jumps.push(Math.hypot(v.renderX - px, v.renderY - py));
+  }
+  const d1 = Math.hypot(v.netX - v.renderX, v.netY - v.renderY);
+  const alpha = 1 - Math.exp(-MP_POS_LERP * DT);
+  const eased = Math.abs(d0 - 2) < 1e-9 && Math.abs(jumps[0] - 2 * alpha) < 1e-6 &&
+    d1 < 0.01 && Math.max.apply(null, jumps) < 0.6 &&
+    v.fx === v.renderX && v.fy === v.renderY;
+  /* the same 0.2 s of easing lands in the same place at 30 fps as at 60 */
+  G1.placeVisitor(v, 3.5, 3.5); G1.steerVisitor(v, 4.5, 3.5);
+  for (let i = 0; i < 12; i++) G1.tickVisitors(DT);
+  const at60 = v.renderX;
+  G1.placeVisitor(v, 3.5, 3.5); G1.steerVisitor(v, 4.5, 3.5);
+  for (let i = 0; i < 6; i++) G1.tickVisitors(2 * DT);
+  const steady = Math.abs(v.renderX - at60) < 2e-3;
+  /* a jump past MP_POS_SNAP tiles is a respawn, not a walk: that one cuts */
+  G1.steerVisitor(v, v.renderX + MP_POS_SNAP + 1, v.renderY);
+  const teleported = v.renderX === v.netX && v.fy === v.netY;
+
+  /* 5. a snapshot never places you, and neither does an echoed pos packet */
+  const mineX = G1.player.fx, mineY = G1.player.fy;
+  const skips = G1.selfSkips | 0;
+  G1.applyRoomSnapshot({
+    t: 'room_snapshot', room: 'SYN1', at: 600, day: 1,
+    host: { from: G1.selfId, name: 'GUEST1', fx: 1.5, fy: 1.5 },
+    peers: [{ from: G1.selfId, name: 'GUEST1', fx: 1.5, fy: 1.5 },
+            { from: Multiplayer.selfId, name: 'YOU', fx: 3.5, fy: 3.5 }]
+  });
+  const kept = G1.player.fx === mineX && G1.player.fy === mineY &&
+    G1.selfSkips === skips + 2;
+  const echoed = G1.applyRemotePos({ t: 'pos', from: G1.selfId, fx: 0.5, fy: 0.5 }) === false &&
+    G1.player.fx === mineX && G1.player.fy === mineY;
+
+  /* 6. a paired dance lands on both bodies at once, from the packet alone */
+  const pv = G1.visitors.get(Multiplayer.selfId);
+  G1.placeVisitor(pv, 1.5, 1.5);
+  Multiplayer.selected = guest;
+  const danceStarted = Multiplayer.startPairDance('groovy') === true;
+  const danceNow = danceStarted && !!G1.pairDance && G1.pairDance.style === 'groovy' &&
+    Math.abs(pv.netX - me.fx) < 0.02 && Math.abs(pv.netY - me.fy) < 0.02 &&
+    G1.player.pose === 'groove' && pv.pose === 'groove';
+  Multiplayer.endPairDance(true);
+  Multiplayer.leave();
+  const ended = !Multiplayer.active && !G1.active;
+
+  const ok = streamed && continuous && instant && calm && eased && steady && teleported &&
+    kept && echoed && danceNow && ended;
+  if (!ok) throw new Error('hz=' + walkPkts.length + ' cont=' + continuous +
+    ' instant=' + instant + ' beats=' + beats + ' eased=' + eased + '/' + d0 + '>' + d1 +
+    ' j0=' + jumps[0] + ' alpha=' + alpha + ' steady=' + steady +
+    ' tele=' + teleported + ' kept=' + kept + '/' + G1.selfSkips + ' echoed=' + echoed +
+    ' dance=' + danceNow + '/' + danceStarted + ' ended=' + ended +
+    ' pv=' + pv.netX + ',' + pv.netY + ' me=' + me.fx + ',' + me.fy);
+  'PASS pos=' + walkPkts.length + '/s at ' + Math.round(MP_POS_INTERVAL * 1000) + 'ms' +
+    ' turn=instant idle=' + beats + '/2s ease=' + jumps[0].toFixed(2) + 'tile/frame' +
+    ' settle=' + d1.toFixed(3) + ' fps=steady snap>' + MP_POS_SNAP + 't' +
+    ' snapshot=self-skipped pair_dance=in-place';
+`));
+
+
+
 
 
 console.log(results.join('\n'));

@@ -19,6 +19,37 @@ Everything is peer-to-peer: PeerJS is used only for the handshake (three public
 STUN servers, no TURN, no server of ours), and the host relays for guests.
 Furniture edits, the roommate's reactions, emotes and chat all travel the wire.
 
+### Motion: 16 Hz, and why it stops stuttering
+
+A walk is a continuous line, so a packet per tile is a slideshow. While you are
+walking (or dancing) `tickPlayer()` streams a compact `{ t:'pos', fx, fy, dir,
+pose, frame, dance }` every `MP_POS_INTERVAL` — 0.06 s, 16 Hz, two decimals of
+a tile — and *immediately* whenever something a viewer can see switches
+(facing, pose, which dance). Standing still is one heartbeat a second
+(`MP_POS_IDLE`), which is all a peer needs to know you are still in the room.
+
+On the receiving end nothing snaps. Every visitor keeps two positions:
+`netX/netY` (the last thing the wire said) and `renderX/renderY` (what is
+drawn), and `tickVisitors()` eases the second towards the first every frame
+with `alpha = 1 − exp(−MP_POS_LERP · dt)` — ~0.23 at 60 fps, ~0.42 at 30 fps,
+the *same* curve on every machine, because the formula is framerate-free. The
+sprite, the nametag, the pair glow and the clickable hit box all read
+`renderX/renderY`, and `fx/fy` mirrors them. Only a jump larger than
+`MP_POS_SNAP` (3 tiles — a respawn, a room reset) is allowed to teleport,
+because gliding through a wall would look worse than the cut.
+
+**You are the authority on your own body.** A `pos` packet that names your own
+id is dropped, and `applyRoomSnapshot()` sends `msg.host` and every `peers`
+entry through `applyPeerEntry()`, which skips `peer.from === selfId` and counts
+the skip in `selfSkips`. A host's snapshot can therefore never drag the local
+player back to where the host last saw it. A re-hello can no longer teleport
+either: only the *first* `hello` places an avatar (`placeVisitor`), everything
+after it just steers the target.
+
+`pair_dance` carries the sender's `fx/fy/dir`, so a dance lands with both bodies
+already in place — the partner is steered in the same packet, not on the next
+round of snapshots.
+
 ### Chat (free text, both directions)
 
 Both sides get the same composer: the **MULTIPLAYER** popover carries one under
@@ -88,7 +119,7 @@ the audio you hear is that file, streamed straight from the repo:
 
 `startVinylAudio()` keeps one `HTMLAudioElement` per sleeve (`preload='auto'`,
 `crossOrigin='anonymous'`), seeks it to whatever is left of the side
-(`currentTime = (VINYL_DURATION_MS − remainingMs) / 1000`, so a guest joining
+(`currentTime = (durationMs − remainingMs) / 1000`, so a guest joining
 mid-side lands on the same second as the host) and plays it at
 `VINYL_AUDIO_VOLUME` (0.85), with a 140 ms needle whisper at `VINYL_NEEDLE`
 (0.006 — under a hundredth of full scale) underneath. Nothing about the file
@@ -145,22 +176,43 @@ shelf. Flipping the deck with **E** still advances the crate
 never the same song, while `setVinyl(true, { trackIndex })` pins one record —
 that is what the picker and a network packet both do.
 
-**One side = 45 s.** `VINYL_DURATION_MS` is counted down from the frame `dt`
+**A side is as long as the song — or 45 s on the synth.** `vinylDurationMs()`
+answers that question and everything reads it: `220 000` for About You once its
+metadata is in (`el.duration`), the sender's `durationMs` from a packet while a
+guest is still loading, and `VINYL_FALLBACK_DURATION_MS` (45 000) for the
+offline synth band, which is a four-bar loop and has no end of its own.
+
+With a real `.mp3` the element's own clock *is* the side: `tickVinyl()` sets
+`remainingMs = (el.duration − el.currentTime) × 1000` every frame, so the
+floating picker counts down in real time (`♪ About You · 3:42` → `0:03`), the
+45-second mark passes without the needle moving, and the song plays to its
+natural end. `onloadedmetadata` / `ondurationchange` fire `vinylAudioMeta()`,
+which is also where a packet that arrived before the metadata (`vinylSeekMs`)
+finally lands the needle on the right second — a guest joining at 1:20 of a
+3:40 song never starts at the 45 s mark.
+
+When `el.ended` fires (or the clock reaches zero) the needle lifts itself: the
+`recordPlayer`'s `state` flips back to 0, the file is paused and parked at 0 s,
+the room's ambient loop ramps back up over `VINYL_RESTORE` (0.8 s), the
+now-playing card disappears and she says the side is over. The same
+`{over:true}` snapshot goes out on the wire, so every screen agrees who lifted
+it. The last two seconds are a ramp, not a cut: while `remainingMs <=
+VINYL_FADE_MS` (2000) `tickVinyl()` walks the file's volume down
+`VINYL_AUDIO_VOLUME × remaining / VINYL_FADE_MS` to 0 — 0.85 → 0.64 → 0.43 →
+0.21 → 0.085 → silence, landing exactly on the song's last beat. Picking
+another sleeve mid-song rewinds the new side to its top.
+
+The synth band keeps the old behaviour, because it has no `ended` to listen
+for: `VINYL_FALLBACK_DURATION_MS` of frame time, counted from the frame `dt`
 (not a `setTimeout`), so a pause, a mid-song switch or a hidden tab never
-leaves a ghost timer behind. When it reaches zero the needle lifts itself: the
-`recordPlayer`'s `state` flips back to 0, the room's ambient loop ramps back up
-over `VINYL_RESTORE` (0.8 s), the now-playing card disappears and she says the
-side is over. The last two seconds are a ramp, not a cut: while
-`remainingMs <= VINYL_FADE_MS` (2000) `tickVinyl()` walks the file's volume down
-`VINYL_AUDIO_VOLUME × remaining / VINYL_FADE_MS` to 0 — 0.85 → 0.42 → 0.21 → 0
-— and the element is then parked at 0 s as the needle lifts and the room comes
-back over `VINYL_RESTORE`. Picking another sleeve mid-song rewinds the new side
-to a full 45 s.
+leaves a ghost timer behind. If a file 404s mid-session the side is clamped
+back to those 45 s, so the offline band cannot loop for three and a half
+minutes waiting for a song that never loaded.
 
 **She picks her own.** During her *vinyl* activity she digs through the crate
 herself: `AudioEngine.randomVinylIndex()` draws a sleeve at random but never
-the one that just played, she drops it for a full 45-second side, dances, and
-says a line about *that* record (localized `barks.track.<id>` pools).
+the one that just played, she drops it for a full side, dances, and says a line
+about *that* record (localized `barks.track.<id>` pools).
 
 The record has its own signal path — `vinylBus → vinylFilter (4.2 kHz lowpass)
 → master` — so the room's mood filter never muffles it. While it spins the
@@ -209,9 +261,12 @@ travels too — `room_snapshot` carries `vinyl: { on, index, playing, trackIndex
 remainingMs, durationMs }` for a late joiner and a `vinyl` packet follows every
 needle drop, applied with `setVinyl(on, { remote: true })` so a guest only
 echoes what the host chose and picks the side up where the room already is —
-both sides of the wire seek the same file to `(45 000 − remainingMs) / 1000`, so
-the host and every guest are on the same second of the same `.mp3`, and a lift
-parks the guest's element at 0 s.
+both sides of the wire seek the same file to `(durationMs − remainingMs) / 1000`
+(220 000 for a 3:40 song, not a hard-coded 45 000), so the host and every guest
+are on the same second of the same `.mp3`, and a lift parks the guest's element
+at 0 s. If the packet lands before the guest's own metadata, `vinylSeekMs`
+holds the target until `onloadedmetadata` arrives and the seek is redone by the
+real duration.
 
 **The surface under a real record.** The `.mp3` plays outside the Web Audio
 graph, so its surface has to be painted back in by hand rather than riding the
@@ -382,7 +437,7 @@ the drop because the seat under the cursor was taken.
 
 ## Tests
 
-`.smoke.js` runs the game script inside a stubbed DOM with 97 assertions
+`.smoke.js` runs the game script inside a stubbed DOM with 99 assertions
 covering the renderer, the roommate's mind, the poke ladder and her hiss
 lock, per-player grudges, the mood-driven soundtrack, the material foley,
 the four-language UI (every key translated, a live switch that repaints the
@@ -414,9 +469,9 @@ on the off-beats, a brush on beats 2 and 4 of every sleeve, the pad strummed on
 the pulse, the bass root on every step the sheet asks for), the deck following the
 furniture, the packet keeping the crate index, the
 card tracking the turntable in four languages and muting never throwing, the
-crate picker pinning the exact sleeve with the room ducked and the needle
+crate picker pinning the exact sleeve with the room ducked and the synth's needle
 lifting itself after 45 s of frame time and a mid-song switch rewinding the new
-side, her random draw never repeating the last record, the 45-second side
+side, her random draw never repeating the last record, the side
 travelling over the wire with `playing`, `trackIndex` and `remainingMs`, and
 the real record itself: every sleeve naming its `assets/*.mp3`, the file
 wired into an `<audio>` element at 0.85 with the room at 0.12 and the synth
@@ -425,7 +480,13 @@ needle lifts and the element is parked at 0 s, a blocked autoplay (a handled
 rejection, never an unhandled one) and a 404 (`onerror`) both handing the side
 back to the synth — the blocked file retried on the next gesture — while mute
 silences the file instantly and unmute resumes it, and a guest seeking the same
-file to the same second from `trackIndex` + `remainingMs`), the warm surface
+file to the same second from `trackIndex` + `remainingMs`), the file's *own*
+length as the side (a 220 s song still playing at the 45 s mark, `durationMs`
+220000 on the wire and in the snapshot, the picker reading `3:40`/`2:55` in
+real M:SS, the last two seconds ramping 0.85 → 0.6375 → 0.085, `ended` lifting
+the needle with an `{over:true}` announcement, the synth band still exactly 45 s
+after a file fails, and a packet letting a late joiner seek to 60 s of a 200 s
+song), the warm surface
 under that file (the bed capped at 0.025 while the synth keeps 0.002, its dull
 900 Hz – 2.6 kHz chain, 4–16 micro-pops per 12 s at ≤0.025 with buffers under
 0.2 s, the needle-lift tick at ≤0.05, the bed gliding to zero and back over
@@ -440,7 +501,15 @@ her temper), paired dancing (groovy one tile apart and romantic 0.65 of a tile
 apart, both in `groove`/`slowdance` on the host *and* the guest from one packet,
 the walk-up spot, the notes that keep streaming, the pair glow, walking away and
 **STOP DANCE** both ending it on both screens, and `npc_state` putting her nap on
-the bed on the guest's screen and in the snapshot) and
+the bed on the guest's screen and in the snapshot), the motion sync (16 `pos`
+packets a second while walking — a continuous `fx/fy`, not a tile — a turn going
+out in the same frame, two heartbeats in two idle seconds, `renderX/renderY`
+easing towards `netX/netY` by `1 − exp(−16·dt)` per frame (0.47 of a tile in the
+first frame of a two-tile walk, settled to under 0.01 after 0.66 s, the same
+place at 30 fps as at 60), a jump past 3 tiles cutting instead of gliding, a
+`room_snapshot` skipping your own id twice over while never moving you, an
+echoed `pos` for yourself being refused, and `pair_dance` placing both bodies
+from its own packet) and
 multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 
