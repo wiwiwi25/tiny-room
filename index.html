@@ -395,6 +395,9 @@
   <button class="px-btn" data-visitor-action="emote" data-i18n="vis.emote">Send Emote</button>
   <button class="px-btn" data-visitor-action="chat" data-i18n="vis.chat">Quick Chat</button>
   <button class="px-btn" data-visitor-action="highfive" data-i18n="vis.hi5">High-Five</button>
+  <button class="px-btn" data-visitor-action="groovy" data-i18n="vis.groovy">🕺 Groovy Dance</button>
+  <button class="px-btn" data-visitor-action="romantic" data-i18n="vis.romantic">💞 Romantic Dance</button>
+  <button class="px-btn" data-visitor-action="stopdance" data-i18n="vis.stopdance">Stop Dance</button>
   <input id="visChatInput" class="vis-chat" maxlength="80" placeholder="Say something…"
          data-i18n-ph="mp.chatPh" data-i18n-aria="mp.chatPh" autocomplete="off" spellcheck="false">
   <button class="px-btn" id="visChatSend" data-i18n="mp.send">Send</button>
@@ -1978,6 +1981,104 @@ Object.assign(I18N_TEXT.zh, {
   'mem.cursorBack': '把光标还了回去。'
 });
 
+/* ---- the daily routine: dancing, cooking, eating, napping -------------
+   Every new job has its own bark pool, the pill menu can name it, and the
+   two paired dances have a label, a toast and her own opinion about the
+   two of you. Same keys in all four languages. */
+Object.assign(I18N_TEXT.en, {
+  'barks.dance': ['Come on, this one is impossible to sit still for.',
+    'Ah — exactly what this room needed.', 'Do you mind? This is my favourite part.'],
+  'barks.danceAngry': 'Not right now. I am really not in the mood for dancing.',
+  'barks.cookCoffee': 'Kettle on. Give me a minute.',
+  'barks.nap': ['Just a quick nap. Ten minutes.', 'Five minutes with my eyes closed.',
+    'Waking me up is a hostile act.'],
+  'barks.napPoke': ['...mmh? I was asleep.', 'Do not poke a sleeping person.',
+    'Five more minutes. Please.', 'I was dreaming, you know.'],
+  'barks.wake': ['Right. Where was I?', 'That helped. A lot.', 'Stretching. Do not look at me.'],
+  'mem.served': 'Plated up a {item} and set it down.',
+  'mem.napped': 'Slept for a bit and woke up human again.',
+  'npc.busy.dance': ['Hold on — this bit.', 'I am dancing, technically.', '...what? The chorus.'],
+  'npc.busy.nap': ['...mmh? I am asleep.', 'Nap. Now. Sorry.', 'Wake me in ten.'],
+  'vis.groovy': '🕺 Groovy Dance',
+  'vis.romantic': '💞 Romantic Dance',
+  'vis.stopdance': 'Stop Dance',
+  'pair.groovy': 'Groovy dance with {name}!',
+  'pair.romantic': 'A slow one with {name}. 💞',
+  'pair.stopped': 'The dance is over.',
+  'pair.noPartner': 'Pick a visitor first — dancing takes two.',
+  'pair.npc': ['ooh, look at you two...', 'Aww. Look at you two.',
+    'Careful, that floorboard creaks.']
+});
+Object.assign(I18N_TEXT.es, {
+  'barks.dance': ['Venga, con esta no se puede estar quieta.',
+    'Ah — justo lo que le faltaba a esta sala.', '¿Te importa? Esta es mi parte favorita.'],
+  'barks.danceAngry': 'Ahora no. No tengo nada de ganas de bailar.',
+  'barks.cookCoffee': 'Pongo el agua. Dame un minuto.',
+  'barks.nap': ['Solo una siesta corta. Diez minutos.', 'Cinco minutos con los ojos cerrados.',
+    'Despertarme es un acto hostil.'],
+  'barks.napPoke': ['...¿mmh? Estaba durmiendo.', 'No se despierta así a la gente.',
+    'Cinco minutitos más. Por favor.', 'Estaba soñando, que sepas.'],
+  'barks.wake': ['Vale. ¿Por dónde iba?', 'Eso ha ayudado. Mucho.', 'Estirándome. No me mires.'],
+  'mem.served': 'Emplaté un {item} y lo dejé listo.',
+  'mem.napped': 'Durmió un rato y volvió a sentirse persona.',
+  'npc.busy.dance': ['Espera — esta parte.', 'Técnicamente estoy bailando.', '...¿qué? El estribillo.'],
+  'npc.busy.nap': ['...¿mmh? Estoy dormida.', 'Siesta. Ahora. Perdón.', 'Despiértame en diez.'],
+  'vis.groovy': '🕺 Baile movido',
+  'vis.romantic': '💞 Baile romántico',
+  'vis.stopdance': 'Parar el baile',
+  'pair.groovy': '¡Un baile movido con {name}!',
+  'pair.romantic': 'Uno lento con {name}. 💞',
+  'pair.stopped': 'Se acabó el baile.',
+  'pair.noPartner': 'Elige a un visitante primero — para bailar hacen falta dos.',
+  'pair.npc': ['uy, mirad a esos dos...', 'Qué monos. Los dos.',
+    'Cuidado, esa tabla del suelo cruje.']
+});
+Object.assign(I18N_TEXT.fr, {
+  'barks.dance': ['Allez, sur celle-là on ne peut pas rester assis.',
+    'Ah — exactement ce qu’il manquait à ce salon.', 'Tu permets ? C’est mon passage préféré.'],
+  'barks.danceAngry': 'Pas maintenant. Je n’ai pas du tout envie de danser.',
+  'barks.cookCoffee': 'Je mets l’eau à chauffer. Une minute.',
+  'barks.nap': ['Juste une petite sieste. Dix minutes.', 'Cinq minutes les yeux fermés.',
+    'Me réveiller est un acte hostile.'],
+  'barks.napPoke': ['...mmh ? Je dormais.', 'On ne poke pas quelqu’un qui dort.',
+    'Cinq minutes de plus. S’il te plaît.', 'J’étais en train de rêver, tu sais.'],
+  'barks.wake': ['Bon. Où j’en étais ?', 'Ça fait du bien. Beaucoup.', 'Je m’étire. Ne me regarde pas.'],
+  'mem.served': 'A dressé un {item} et l’a posé.',
+  'mem.napped': 'A fait un somme et s’est sentie humaine à nouveau.',
+  'npc.busy.dance': ['Attends — ce passage.', 'Techniquement, je danse.', '...quoi ? Le refrain.'],
+  'npc.busy.nap': ['...mmh ? Je dors.', 'Sieste. Maintenant. Pardon.', 'Réveille-moi dans dix.'],
+  'vis.groovy': '🕺 Danse endiablée',
+  'vis.romantic': '💞 Danse romantique',
+  'vis.stopdance': 'Arrêter la danse',
+  'pair.groovy': 'Danse endiablée avec {name} !',
+  'pair.romantic': 'Un slow avec {name}. 💞',
+  'pair.stopped': 'La danse est terminée.',
+  'pair.noPartner': 'Choisis d’abord un visiteur — il faut être deux pour danser.',
+  'pair.npc': ['oh, regardez-vous tous les deux...', 'Ils sont mignons, tous les deux.',
+    'Attention, cette lame du parquet grince.']
+});
+Object.assign(I18N_TEXT.zh, {
+  'barks.dance': ['来啊，这首根本坐不住。', '啊 —— 这间屋子正需要这个。',
+    '可以跳一下吗？这是我最喜欢的一段。'],
+  'barks.danceAngry': '现在不行，我真的没心情跳舞。',
+  'barks.cookCoffee': '烧上水了，等我一下。',
+  'barks.nap': ['就眯一会儿，十分钟。', '闭眼五分钟就好。', '把人叫醒可是敌意行为。'],
+  'barks.napPoke': ['……嗯？我在睡觉。', '别戳睡着的人。', '再五分钟，拜托了。', '我正做梦呢。'],
+  'barks.wake': ['好了，我刚说到哪儿了？', '这次真的管用。', '伸个懒腰，别看我。'],
+  'mem.served': '装了一盘{item}，摆好了。',
+  'mem.napped': '小睡了一会儿，又活过来了。',
+  'npc.busy.dance': ['等一下 —— 这段最好听。', '严格来说我在跳舞。', '……什么？副歌。'],
+  'npc.busy.nap': ['……嗯？我睡着了。', '要睡，现在，抱歉。', '十分钟后叫我。'],
+  'vis.groovy': '🕺 活力双人舞',
+  'vis.romantic': '💞 浪漫双人舞',
+  'vis.stopdance': '停止跳舞',
+  'pair.groovy': '和 {name} 跳活力双人舞！',
+  'pair.romantic': '和 {name} 跳一支慢舞。💞',
+  'pair.stopped': '舞跳完了。',
+  'pair.noPartner': '先选中一位访客 —— 跳舞要两个人。',
+  'pair.npc': ['哦，看你们两个……', '哎哟，看看你们俩。', '小心中间那块地板会响。']
+});
+
 /* =====================================================================
    4. GRID WORLD — object registry, footprints, occupancy, surfaces
    ===================================================================== */
@@ -3165,9 +3266,18 @@ function drawRoommate(buf, cx, cy, dir, frame, pose, emo, look) {
   const swing = [0, 1, 0, -1][frame % 4] || 0;
   let bob = [0, -1, 0, 1][frame % 4] || 0;
   let crouch = 0;
-  if (pose === 'sit' || pose === 'read' || pose === 'study' || pose === 'phone' || pose === 'eat') crouch = 5;
+  /* the poses a routine needs: sitting at a table, a full lie-down nap on the
+     bed, the reclined one on the sofa, the stretch that ends it, and the two
+     paired dances (an upbeat side-step and a slow sway) */
+  if (pose === 'sit' || pose === 'read' || pose === 'study' || pose === 'phone' ||
+      pose === 'eat' || pose === 'nap' || pose === 'recline') crouch = 5;
   if (pose === 'sleep') crouch = 9;
+  if (pose === 'nap') crouch = 10;
+  if (pose === 'recline') crouch = 7;
   if (pose === 'dance') bob = [0, -2, 0, -1][frame % 4] || 0;
+  if (pose === 'groove') bob = [0, -2, 0, -1][frame % 4] || 0;
+  if (pose === 'slowdance') bob = [0, -1, 0, -1][frame % 4] || 0;
+  if (pose === 'stretch') bob = -1;
   if (pose === 'stomp') bob = frame % 2 ? -2 : 0;
   const baseY = cy + bob + crouch;
   const bodyY = baseY - 22;
@@ -3181,7 +3291,8 @@ function drawRoommate(buf, cx, cy, dir, frame, pose, emo, look) {
   const shoe = (L && L.shoe) || U32.sock;
 
   /* ---- legs ---- */
-  if (pose === 'sit' || pose === 'sleep' || pose === 'study' || pose === 'phone' || pose === 'eat') {
+  if (pose === 'sit' || pose === 'sleep' || pose === 'study' || pose === 'phone' || pose === 'eat' ||
+      pose === 'nap' || pose === 'recline') {
     buf.rect(cx - 7, baseY - 9, 14, 6, trouser);
     buf.hline(cx - 7, cx + 6, baseY - 4, trouserD);
     buf.rect(cx - 6, baseY - 3, 5, 3, shoe);
@@ -3273,6 +3384,30 @@ function drawRoommate(buf, cx, cy, dir, frame, pose, emo, look) {
     buf.rect(cx - 12, armY + 1, 7, 4, knit);
     buf.rect(cx + 5, armY + 1, 7, 4, knit);
     buf.px(cx - 13, armY + 2, skin); buf.px(cx + 12, armY + 2, skin);
+  } else if (pose === 'nap' || pose === 'recline') {
+    /* arms folded under her cheek, the way people actually nap */
+    buf.rect(cx - 11, armY + 2, 8, 4, knit);
+    buf.rect(cx + 3, armY + 2, 8, 4, knit);
+    buf.px(cx - 12, armY + 3, skin); buf.px(cx + 11, armY + 3, skin);
+    if (pose === 'recline') buf.hline(cx - 9, cx + 8, armY + 6, knitDD);
+  } else if (pose === 'stretch') {
+    /* waking up: both arms over her head, one frame higher on the beat */
+    buf.rect(cx - 8, armY - 8, 4, 12, knit);
+    buf.rect(cx + 4, armY - 8, 4, 12, knit);
+    buf.rect(cx - 8, armY - 11, 4, 3, skin);
+    buf.rect(cx + 4, armY - 11, 4, 3, skin);
+  } else if (pose === 'groove') {
+    /* the upbeat pair dance: a pumping arm on each side, opposite the frame */
+    buf.rect(cx - 11, armY - 5 - (frame % 2), 4, 10, knit);
+    buf.rect(cx + 7, armY - 5 - ((frame + 1) % 2), 4, 10, knit);
+    buf.rect(cx - 11, armY - 8 - (frame % 2), 4, 3, skin);
+    buf.rect(cx + 7, armY - 8 - ((frame + 1) % 2), 4, 3, skin);
+  } else if (pose === 'slowdance') {
+    /* the romantic one: both arms out, hands meeting a partner's */
+    buf.rect(cx - 13, armY + 1, 6, 4, knit);
+    buf.rect(cx + 7, armY + 1, 6, 4, knit);
+    buf.rect(cx - 15, armY + 1, 2, 4, skin);
+    buf.rect(cx + 13, armY + 1, 2, 4, skin);
   } else {
     buf.rect(cx - 10, armY, 4, 9 + swing, knit);
     buf.rect(cx + 6, armY, 4, 9 - swing, knitD);
@@ -3900,6 +4035,22 @@ const AudioEngine = {
   VINYL_AUDIO_VOLUME: 0.85,   /* the file's own level — warm, never loud   */
   VINYL_FADE_MS: 2000,        /* the last two seconds of a side fade out   */
   VINYL_NEEDLE: 0.006,        /* the needle's warmth: under a hundredth    */
+  /* ---- the surface under a *real* record ------------------------------
+     The .mp3 plays outside the Web Audio graph, so its surface has to be
+     painted back in underneath by hand: the same dull, narrow bed (900 Hz –
+     2.6 kHz, see startCrackle) at VINYL_CRACKLE_GAIN — 0.018, still well
+     under the 0.025 "never reads as static" ceiling — plus one soft
+     micro-pop every VINYL_SURFACE_POP_MIN..MAX seconds (0.8 – 2.2 s,
+     jittered, so it never becomes a rhythm). When the needle lifts it is a
+     0.02 s mechanical tick at VINYL_LIFT, not a click. All of it rides the
+     same `enabled` flag as the rest of the band: SND takes the surface with
+     it, instantly.                                                      */
+  VINYL_CRACKLE_GAIN: 0.018,  /* the bed under the .mp3                    */
+  VINYL_SURFACE_POP: 0.006,   /* one micro-pop under the .mp3              */
+  VINYL_SURFACE_POP_MIN: 0.8, /* s between those pops, lower bound         */
+  VINYL_SURFACE_POP_MAX: 2.2, /* s between those pops, upper bound         */
+  VINYL_LIFT: 0.03,           /* the needle-lift tick: soft, mechanical    */
+  PAIR_BPM: 105,              /* fallback tempo for a dance with no record */
   VINYL_VOICES: ['dreamy', 'rhodes', 'pluck'],   /* one instrument per sleeve */
   /* ---- the mix: two layers, one whisper of surface noise ------------- */
   VINYL_PAD_GAIN: 0.05,       /* the chord layer: soft, warm, far below    */
@@ -3922,6 +4073,11 @@ const AudioEngine = {
   vinylOver: false,           /* true for the one snapshot that auto-stopped*/
   vinylTimer: null, vinylStep: 0, vinylNext: 0,
   vinylPops: 0,               /* micro-pops played (tests / diagnostics)   */
+  /* the surface of the file itself (see startCrackle / tickVinylSurface) */
+  vinylSurfacePops: 0,        /* of those pops, the ones under the .mp3    */
+  vinylPopT: 0,               /* s until the next surface pop              */
+  vinylLifts: 0,              /* needle-lift ticks (tests / diagnostics)   */
+  foleyLog: [],               /* the last foley cues, as plain strings     */
   /* the file player: one <audio> element, reused per sleeve. `vinylAudioOk`
      means the file is ours and the synth keeps out of the way; a src in
      `vinylAudioBad` never loads at all, so the synth plays that side. */
@@ -4414,6 +4570,46 @@ const AudioEngine = {
     for (let i = 0; i < 3; i++) this.noise(0.035, 0.06, t + i * 0.045, 2600 * p, 9000);
     this.tone(168 * p, 0.09, 'square', 0.05, t, 108 * p);
   },
+  /* ---- routine foley --------------------------------------------------
+     Three short synthesized cues her chores need — a pan of something warm,
+     a kettle coming up, crockery meeting a table — plus the needle lift.
+     They live on the sfx bus behind the same `enabled` flag as everything
+     else, so a muted room stays muted while she cooks.                  */
+  foley(kind) {
+    if (!this.enabled) return false;
+    const k = String(kind || '');
+    /* the cue is recorded first: a room with no audio context still knows
+       what she was doing, and a test can read it back */
+    this.foleyLog.push(k);
+    while (this.foleyLog.length > 24) this.foleyLog.shift();
+    const ctx = this.init();
+    if (!ctx) return false;
+    const t = ctx.currentTime;
+    if (k === 'sizzle') {
+      /* a pan, not a fire: six dull ticks of noise, jittered, never a hiss */
+      for (let i = 0; i < 6; i++) this.noise(0.05, 0.028, t + i * 0.04 + rand(0.014), 2200, 5200);
+    } else if (k === 'kettle') {
+      /* the kettle comes up to pitch and then lets go */
+      this.tone(760, 0.5, 'sine', 0.05, t, 1180);
+      this.noise(0.22, 0.02, t + 0.36, 1500, 4200);
+    } else if (k === 'clink') {
+      /* crockery: two tiny ceramic ticks, hard and short */
+      this.tone(2400, 0.035, 'triangle', 0.035, t);
+      this.tone(3100, 0.028, 'triangle', 0.022, t + 0.045);
+    } else if (k === 'lift') {
+      this.vinylNeedleLift(t);
+    } else {
+      this.tone(520, 0.05, 'sine', 0.05, t);
+    }
+    return true;
+  },
+  /* the tempo a dance moves to: the record on the platter, or PAIR_BPM */
+  pairBpm() {
+    const bpm = (this.vinylOn && this.vinylTrack && this.vinylTrack.bpm > 0)
+      ? this.vinylTrack.bpm
+      : (this.PAIR_BPM > 0 ? this.PAIR_BPM : 105);
+    return bpm;
+  },
   /* ---- lo-fi loop ---------------------------------------------------- */
   /* where the *room* loop ought to sit right now: full level, or stepped
      back while the record player is the foreground */
@@ -4718,6 +4914,9 @@ const AudioEngine = {
     this.vinylRemaining = Math.max(0, (this.vinylRemaining || 0) - secs * 1000);
     if (this.vinylAudioLive()) {
       this.vinylAudioSetVolume(this.vinylAudioVolAt(this.vinylRemaining));
+      /* and the record keeps its surface: one soft pop now and then, never a
+         rhythm and never loud enough to read as static */
+      this.tickVinylSurface(secs);
     }
     if (this.vinylRemaining > 0) return false;
     this.vinylRemaining = 0;
@@ -4757,8 +4956,11 @@ const AudioEngine = {
   },
   stopVinyl() {
     this.stopVinylTimer();
-    /* the needle lifts: the file is paused and rewound, the bus glides down */
+    /* the needle lifts: the file is paused and rewound, the bus glides down,
+       and the arm gets a soft mechanical tick on its way off the record */
     this.stopVinylAudio(true);
+    this.vinylNeedleLift(this.ctx ? this.ctx.currentTime : 0);
+    this.vinylPopT = 0;
     this.rampBus(this.vinylBus, 0, this.VINYL_RAMP * 2);
     this.stopCrackle();
     return true;
@@ -4870,6 +5072,8 @@ const AudioEngine = {
     this.vinylAudioPending = true;
     this.vinylAudioBlocked = false;
     this.vinylAudioSetVolume(this.vinylAudioVolAt(left));
+    /* the first surface pop lands inside the first two seconds of the side */
+    this.vinylPopT = this.surfacePopGap();
     this.vinylNeedleDrop(this.ctx ? this.ctx.currentTime : 0);
     let playing = null;
     try {
@@ -4930,6 +5134,8 @@ const AudioEngine = {
     const steps = this.VINYL_STEPS > 0 ? this.VINYL_STEPS : 64;
     const at = Math.floor(this.vinylStep || 0) % steps;
     this.vinylStep = at > 0 ? at : 0;
+    /* …and the surface steps back to the synth's own whisper */
+    this.retuneCrackle();
     return true;
   },
   /* the file ran out before the 45 s were up (a short side): the synth takes
@@ -4937,6 +5143,7 @@ const AudioEngine = {
   vinylAudioEnded() {
     this.vinylAudioOk = false;
     this.vinylAudioPending = false;
+    this.retuneCrackle();
     return true;
   },
   /* the needle lands in the groove: 140 ms of warm, dull noise at
@@ -4952,8 +5159,15 @@ const AudioEngine = {
   },
   /* the needle lands: a whisper of surface noise under the whole song. The
      bed is deliberately dull and narrow (900 Hz – 2.6 kHz) because bright
-     wideband white noise is exactly what reads as "static"; and it sits at
-     VINYL_CRACKLE, a tenth of the old 0.02 hiss that buried the music. */
+     wideband white noise is exactly what reads as "static". It has two
+     levels and one shape: VINYL_CRACKLE (0.002) when the synth band is the
+     record, and VINYL_CRACKLE_GAIN (0.018) when a real .mp3 is — the file
+     plays outside the graph, so this bed *is* its surface. */
+  crackleLevel() {
+    return this.vinylAudioLive()
+      ? (this.VINYL_CRACKLE_GAIN > 0 ? this.VINYL_CRACKLE_GAIN : 0.018)
+      : (this.VINYL_CRACKLE > 0 ? this.VINYL_CRACKLE : 0.002);
+  },
   startCrackle(ctx) {
     this.stopCrackle();
     if (!ctx || !this.noiseBuf || !this.vinylBus) return false;
@@ -4967,12 +5181,59 @@ const AudioEngine = {
     lp.type = 'lowpass'; lp.frequency.value = 2600;
     const g = ctx.createGain();
     const t = ctx.currentTime;
-    const target = this.VINYL_CRACKLE > 0 ? this.VINYL_CRACKLE : 0.002;
+    const target = this.crackleLevel();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(target, t + 0.6);
     src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.vinylBus);
     src.start(t);
     this.vinylCrackle = { src: src, gain: g };
+    return true;
+  },
+  /* the side changed hands (a file failed, or one came back): the bed is
+     already running, so its level is ramped instead of rebuilt — a 0.3 s
+     glide between the file's surface and the synth's, never a click */
+  retuneCrackle() {
+    const c = this.vinylCrackle;
+    if (!c || !this.ctx) return false;
+    try {
+      const g = c.gain.gain;
+      const t = this.ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(this.crackleLevel(), t + 0.3);
+    } catch (e) { return false; }
+    return true;
+  },
+  /* how long until the next pop: somewhere in 0.8 – 2.2 s, never a pattern */
+  surfacePopGap() {
+    const lo = this.VINYL_SURFACE_POP_MIN > 0 ? this.VINYL_SURFACE_POP_MIN : 0.8;
+    const hi = Math.max(lo, this.VINYL_SURFACE_POP_MAX > 0 ? this.VINYL_SURFACE_POP_MAX : 2.2);
+    return lo + Math.random() * (hi - lo);
+  },
+  /* one frame of the file's surface: count the clock down, then drop a soft
+     micro-pop into the bed. Only ever runs while the .mp3 is sounding. */
+  tickVinylSurface(dt) {
+    if (!this.vinylAudioLive()) return false;
+    const secs = (typeof dt === 'number' && isFinite(dt) && dt > 0) ? dt : 0;
+    if (!secs) return false;
+    this.vinylPopT = (this.vinylPopT || 0) - secs;
+    if (this.vinylPopT > 0) return false;
+    this.vinylPopT = this.surfacePopGap();
+    this.vinylSurfacePops = (this.vinylSurfacePops | 0) + 1;
+    this.vinylPop(this.ctx ? this.ctx.currentTime : 0,
+      this.VINYL_SURFACE_POP > 0 ? this.VINYL_SURFACE_POP : 0.006);
+    return true;
+  },
+  /* the arm comes off the record: a 20 ms mechanical tick and a breath of
+     dull noise as it settles. Deliberately the quietest thing in the room. */
+  vinylNeedleLift(t) {
+    if (this.enabled === false || !this.ctx) return false;
+    const ctx = this.ctx;
+    const amp = this.VINYL_LIFT > 0 ? this.VINYL_LIFT : 0.03;
+    const at = (typeof t === 'number' && isFinite(t)) ? t : ctx.currentTime;
+    this.vinylLifts = (this.vinylLifts | 0) + 1;
+    this.tone(1180, 0.02, 'triangle', amp, at, 760);
+    this.noise(0.03, amp * 0.6, at + 0.012, 500, 2600, this.sfxBus);
     return true;
   },
   /* one soft micro-pop — a 12 ms tick through the record's own low-pass, not
@@ -5884,7 +6145,8 @@ const MemorySystem = {
   },
   emotion(npc) {
     const n = this.needs;
-    if (npc && npc.pose === 'sleep') return 'sleepy';
+    if (npc && (npc.pose === 'sleep' || npc.pose === 'nap' || npc.pose === 'recline')) return 'sleepy';
+    if (npc && npc.pose === 'stretch') return 'cozy';
     if (this.stage === 3) return 'angry';
     if (this.stage === 2) return n.suspicion > 0.6 ? 'angry' : 'suspicious';
     if (n.energy < 0.26) return 'sleepy';
@@ -6083,6 +6345,14 @@ const NPCAgent = {
   lastJobKind: '',
   jobCooldown: {},
   debugPath: [],
+  /* ---- the daily routine (Phase2LifeSystem drives all of it) -----------
+     danceBpm/danceBeat carry the record's own tempo into the sway, and
+     stretchUntil is the little wake-up stretch after a nap. A guest mirrors
+     the host's routine through remoteRoutine/remoteHold rather than
+     re-deciding her life on its own machine.                            */
+  danceBpm: 0, danceBeat: 0,
+  stretchUntil: 0,
+  remoteRoutine: null, remoteHold: 0,
 
   init(world) {
     this.path.length = 0;
@@ -7376,6 +7646,9 @@ const Renderer = {
     rugs.sort((a, b) => GridWorld.sortKey(a) - GridWorld.sortKey(b));
     for (const r of rugs) this.blitObject(ctx, r, 0, 0, 0, 1);
     this.collect();
+    /* a warm pool of light behind two people dancing together, drawn under
+       the avatars so the pair is standing in it */
+    this.drawPairGlow(ctx, t);
     for (const e of this.sprites) {
       if (e.npc) this.drawNPC(ctx);
       else if (e.visitor) this.drawVisitor(ctx, e.visitor, false);
@@ -7471,10 +7744,16 @@ const Renderer = {
     const emo = MemorySystem.emotion(npc);
     const spr = NPCSprite.get(npc.dir, npc.frame, npc.pose, emo);
     const wp = npc.worldPos();
-    const x = Math.round(wp.x - spr.ax);
+    /* she dances on the record's own beat: a small side-step plus a bounce,
+       both read from the BPM the routine stored (see tickRoutine) */
+    const dancing = npc.pose === 'dance';
+    const beat = dancing ? (npc.danceBeat || 0) : 0;
+    const sway = dancing ? Math.sin(beat * Math.PI * 2) * 2.5 : 0;
+    const bounce = dancing ? Math.abs(Math.sin(beat * Math.PI)) * 2 : 0;
+    const dx = Math.round(wp.x - spr.ax + sway);
     /* the direct-click reaction is a tiny hop — pure drawing, no physics */
     const hop = (typeof InteractionUI !== 'undefined' && InteractionUI.bounceOffset) ? InteractionUI.bounceOffset() : 0;
-    const y = Math.round(wp.y - spr.ay + 2 + hop);
+    const y = Math.round(wp.y - spr.ay + 2 + hop - bounce);
     const hovered = !!(InteractionController.hover && InteractionController.hover.npc);
     /* contact shadow */
     ctx.save();
@@ -7484,15 +7763,15 @@ const Renderer = {
     ctx.ellipse(wp.x, wp.y + 1, 11, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.drawImage(spr.canvas, x, y);
+    ctx.drawImage(spr.canvas, dx, y);
     /* picking uses her actual sprite pixels, at her real depth */
-    this.hit.push({ o: NPC_PICK, cv: spr.canvas, wx: x, wy: y, w: spr.canvas.width, h: spr.canvas.height });
+    this.hit.push({ o: NPC_PICK, cv: spr.canvas, wx: dx, wy: y, w: spr.canvas.width, h: spr.canvas.height });
     if (hovered) {
       /* subtle warm lift: same silhouette, additive, plus a ring at her feet */
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.15;
-      ctx.drawImage(spr.canvas, x, y);
+      ctx.drawImage(spr.canvas, dx, y);
       ctx.globalAlpha = 0.5;
       ctx.strokeStyle = 'rgba(255,214,150,1)';
       ctx.lineWidth = 1;
@@ -7508,6 +7787,34 @@ const Renderer = {
     }
     /* the confiscated cursor bobs in her fist (and the toss-back arc) */
     if (typeof CursorHijack !== 'undefined') CursorHijack.draw(ctx, wp, y);
+  },
+  /* ---- a pair dancing ------------------------------------------------
+     Two people dancing get a soft pool of light at their feet: warm amber
+     for the groovy one, a warmer rose for the slow one. It is drawn in the
+     camera transform before the avatars, so nobody's sprite is tinted. */
+  drawPairGlow(ctx, t) {
+    if (typeof Multiplayer === 'undefined' || !Multiplayer.pairDance) return false;
+    if (!Multiplayer.player) return false;
+    const d = Multiplayer.pairDance;
+    const partner = Multiplayer.visitors.get(d.partner);
+    const a = IsoEngine.gridToWorld(Multiplayer.player.fx, Multiplayer.player.fy, 0);
+    const b = partner ? IsoEngine.gridToWorld(partner.fx, partner.fy, 0) : a;
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    const romantic = d.style === 'romantic';
+    const r = (romantic ? 44 : 36) * (1 + Math.sin(t * 0.002) * 0.05);
+    let g = null;
+    try {
+      g = ctx.createRadialGradient(cx, cy - 8, 3, cx, cy - 8, r);
+    } catch (e) { return false; }
+    if (!g) return false;
+    g.addColorStop(0, romantic ? 'rgba(255,150,170,0.30)' : 'rgba(255,206,138,0.22)');
+    g.addColorStop(1, romantic ? 'rgba(255,150,170,0)' : 'rgba(255,206,138,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - r, cy - 8 - r, r * 2, r * 2);
+    ctx.restore();
+    return true;
   },
   /* ---- multiplayer avatars -------------------------------------------
      Visitors reuse drawRoommate() through PlayerSprite, so every guest is
@@ -7547,7 +7854,13 @@ const Renderer = {
   drawVisitor(ctx, v, isSelf) {
     const spr = PlayerSprite.get(playerLook(v.lookIndex || 0), v.dir || 'S', v.frame | 0, v.pose || 'idle', 'neutral');
     const wp = IsoEngine.gridToWorld(v.fx, v.fy, 0);
-    const x = Math.round(wp.x - spr.ax);
+    /* a paired dance moves the same way hers does: the groovy one steps side
+       to side on the record's beat, the slow one barely sways at all */
+    const bpm = (typeof AudioEngine !== 'undefined' && AudioEngine.pairBpm) ? AudioEngine.pairBpm() : 105;
+    const t = SimulationClock.elapsed * bpm / 60;
+    const sway = v.pose === 'groove' ? Math.sin(t * Math.PI * 2) * 2.5
+      : v.pose === 'slowdance' ? Math.sin(t * Math.PI) * 1 : 0;
+    const x = Math.round(wp.x - spr.ax + sway);
     const y = Math.round(wp.y - spr.ay + 2);
     ctx.save();
     ctx.globalAlpha = isSelf ? 0.3 : 0.26;
@@ -7670,6 +7983,55 @@ const Renderer = {
     }
     ctx.restore();
   },
+  /* ---- floating glyphs -------------------------------------------------
+     The routine's small feelings, in pixels: a musical note over a dance, a
+     z over a nap, a heart over a slow dance, a curl of steam over a pan.
+     They ride the same particle list as the sparkles but ignore gravity, so
+     they drift up and fade instead of falling.                            */
+  floatGlyph(kind, gx, gy, opt) {
+    const o = opt || {};
+    const w = IsoEngine.gridToWorld(
+      (typeof gx === 'number' ? gx : 0) + (o.dx || 0),
+      (typeof gy === 'number' ? gy : 0) + (o.dy || 0),
+      (typeof o.z === 'number' ? o.z : 30)
+    );
+    this.particles.push({
+      x: w.x + rand(8, -8), y: w.y + rand(5, -5),
+      vx: rand(7, -7), vy: rand(-14, -26),
+      life: rand(1.5, 1.0), max: 1.5,
+      glyph: kind || 'note', sway: rand(6.28)
+    });
+    return this.particles[this.particles.length - 1];
+  },
+  /* one glyph, drawn from squares so it stays pixel-crisp at any zoom */
+  drawGlyph(ctx, p) {
+    const x = Math.round(p.x), y = Math.round(p.y);
+    const kind = p.glyph;
+    ctx.fillStyle = kind === 'heart' ? '#ff9ab0'
+      : kind === 'steam' ? 'rgba(244,236,216,0.75)'
+        : kind === 'z' ? '#cfd8f2' : '#ffe3a8';
+    if (kind === 'heart') {
+      ctx.fillRect(x - 2, y - 3, 2, 2); ctx.fillRect(x + 1, y - 3, 2, 2);
+      ctx.fillRect(x - 3, y - 1, 6, 3); ctx.fillRect(x - 2, y + 2, 4, 1);
+      ctx.fillRect(x - 1, y + 3, 2, 1);
+    } else if (kind === 'z') {
+      ctx.fillRect(x - 2, y - 3, 5, 1); ctx.fillRect(x + 1, y - 1, 1, 1);
+      ctx.fillRect(x, y, 1, 1); ctx.fillRect(x - 1, y + 1, 1, 1);
+      ctx.fillRect(x - 2, y + 2, 5, 1);
+    } else if (kind === 'steam') {
+      ctx.fillRect(x - 1, y - 3, 2, 2); ctx.fillRect(x, y - 1, 2, 2);
+      ctx.fillRect(x - 2, y + 1, 2, 2);
+    } else if (kind === 'note2') {
+      /* the double quaver: two heads, two stems, one beam */
+      ctx.fillRect(x - 3, y + 1, 3, 2); ctx.fillRect(x + 2, y, 3, 2);
+      ctx.fillRect(x, y - 6, 1, 8); ctx.fillRect(x + 5, y - 7, 1, 9);
+      ctx.fillRect(x, y - 7, 6, 2);
+    } else {
+      /* the single quaver: one head, a stem and a flag */
+      ctx.fillRect(x - 2, y + 1, 3, 2); ctx.fillRect(x + 1, y - 6, 1, 8);
+      ctx.fillRect(x + 2, y - 6, 2, 1); ctx.fillRect(x + 3, y - 4, 1, 2);
+    }
+  },
   sparkle(obj) {
     if (!obj) return;
     const fp = GridWorld.footprint(obj);
@@ -7692,6 +8054,13 @@ const Renderer = {
       if (p.life <= 0) { this.particles.splice(i, 1); continue; }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      if (p.glyph) {
+        /* notes, hearts, z and steam drift upward and fade out */
+        p.x += Math.sin(p.life * 4 + (p.sway || 0)) * 6 * dt;
+        ctx.globalAlpha = clamp(p.life / (p.max || 1), 0, 1);
+        this.drawGlyph(ctx, p);
+        continue;
+      }
       p.vy += 22 * dt;
       ctx.globalAlpha = clamp(p.life, 0, 1);
       ctx.fillStyle = p.col;
@@ -9093,6 +9462,143 @@ const Phase2LifeSystem = {
     this.installApartmentExtras();
     this.installStatus();
   },
+  /* ---- the routine's thresholds + helpers ------------------------------
+     One place for the numbers the day turns on, so a test (and the README)
+     can read them instead of guessing: a nap tops her up to NAP_TO, the
+     afternoon and the small hours are the two rest windows, and the meal
+     windows put something warm in the pan.                              */
+  NAP_TO: 0.85,               /* a nap tops her energy up to ~85%          */
+  NAP_HOURS: [[14.2, 16.2], [23.0, 5.4]],   /* afternoon + late-night rests */
+  MEAL_HOURS: [[12.2, 14.2], [18.6, 20.2]], /* lunch and dinner             */
+  /* is a record sounding? Either side counts: the real .mp3 or the synth */
+  musicLive(){
+    if(typeof AudioEngine==='undefined')return false;
+    if(AudioEngine.vinylAudioLive && AudioEngine.vinylAudioLive())return true;
+    return !!AudioEngine.vinylOn;
+  },
+  /* too cross to dance: a grudge, or a hiss still locking her tongue */
+  angry(){
+    const rel=MemorySystem.relationship;
+    if(rel && (rel.irritation||0)>0.62)return true;
+    if(typeof InteractionUI!=='undefined' && InteractionUI.pokeLocked && InteractionUI.pokeLocked())return true;
+    return false;
+  },
+  inHours(hours){
+    const h=SimulationClock.hour();
+    for(const w of hours){
+      if(w[0]<=w[1] ? (h>=w[0]&&h<w[1]) : (h>=w[0]||h<w[1]))return true;
+    }
+    return false;
+  },
+  /* under 35% energy always, plus the two rests of her day */
+  napWanted(){
+    const n=MemorySystem.needs||{};
+    if((n.energy||0)<0.35)return true;
+    return this.inHours(this.NAP_HOURS);
+  },
+  mealWindow(){ return this.inHours(this.MEAL_HOURS); },
+  /* ---- what a routine job looks and sounds like, frame by frame ---------
+     Called from the patched NPCAgent.update (before the base update, so the
+     base walk/idle pass can still run). Dance sways on the record's tempo
+     and throws notes; a nap regenerates her and floats z z z; cooking
+     steams and sizzles; eating clinks. Anger or a hiss ends a dance at
+     once — she is not going to dance for somebody she is cross with.    */
+  tickRoutine(npc,dt,world){
+    const job=npc.job,El=SimulationClock.elapsed;
+    if(!job||job.phase!=='act')return false;
+    const glyph=(typeof Renderer!=='undefined'&&Renderer.floatGlyph)?Renderer.floatGlyph.bind(Renderer):null;
+    const foley=(typeof AudioEngine!=='undefined'&&AudioEngine.foley)?AudioEngine.foley.bind(AudioEngine):null;
+    if(job.kind==='dance'||job.kind==='vinyl'){
+      if(job.kind==='dance' && this.angry()){
+        npc.endJob(world);
+        npc.say(pickOne(I18N.pool('barks.danceAngry')),4);
+        npc.emoteNow('anger',2.4);
+        return true;
+      }
+      const bpm=(job.bpm>0)?job.bpm:105;
+      npc.danceBpm=bpm;
+      npc.danceBeat=(El*bpm/60)%1;      /* the sway Renderer draws */
+      npc.pose='dance';
+      if(glyph && Math.random()<dt*1.4)glyph(Math.random()<0.5?'note':'note2',npc.fx,npc.fy);
+      return true;
+    }
+    if(job.kind==='nap'){
+      const n=MemorySystem.needs;
+      job.pose=job.place==='bed'?'nap':'recline';
+      npc.pose=job.pose;
+      /* she is asleep: energy climbs to ~85% and no further */
+      n.energy=clamp((n.energy||0)+dt*0.06,0,this.NAP_TO);
+      if(glyph && Math.random()<dt*0.9)glyph('z',npc.fx,npc.fy);
+      if((n.energy||0)>=this.NAP_TO-1e-6 || El-(job.startedAt||0)>90)npc.endJob(world);
+      return true;
+    }
+    if(job.kind==='cook'){
+      npc.pose='cook';
+      job.foleyT=(job.foleyT||0)+dt;
+      if(foley && job.foleyT>1.6){
+        job.foleyT=0;
+        foley(job.station==='coffeeStation'?'kettle':'sizzle');
+      }
+      if(glyph && Math.random()<dt*1.1){
+        const st=world.get(job.target);
+        glyph('steam',st?st.x+0.5:npc.fx,st?st.y+0.5:npc.fy);
+      }
+      return true;
+    }
+    if(job.kind==='eat'){
+      job.foleyT=(job.foleyT||0)+dt;
+      if(foley && job.foleyT>1.9){job.foleyT=0;foley('clink');}
+      return true;
+    }
+    return false;
+  },
+  /* the plate ends up on the surface she cooked at: a mug by the kettle, a
+     bowl on the counter — and one is enough, however often she cooks */
+  serveDish(world,job){
+    const host=world.get(job.target);
+    if(!host)return null;
+    const def=world.def(host);
+    if(!def||!def.supportsObjects)return null;
+    const type=job.station==='coffeeStation'?'mug':'foodBowl';
+    if(world.children(host).some(c=>c.type===type))return null;
+    const o=world.add(type,host.x,host.y,0,{on:host.id,state:1});
+    if(o){
+      job.served=o.id;
+      if(typeof Renderer!=='undefined'&&Renderer.floatGlyph)Renderer.floatGlyph('steam',host.x+0.5,host.y+0.5);
+      MemorySystem.remember('cook',I18N.t('mem.served',{item:I18N.furn(type)}),{x:host.x,y:host.y});
+    }
+    return o;
+  },
+  /* she clears the table: the dish she plated is carried off, and anything
+     that was already there is simply emptied (state 0) instead of vanishing */
+  clearDish(world,job){
+    const host=world.get(job.target);
+    if(!host)return false;
+    const mine=job.served?world.get(job.served):null;
+    if(mine){world.remove(mine);job.served=null;return true;}
+    /* everything that was already on that table is emptied, not just the
+       first thing found: a cleared table has no full plate left on it */
+    const props=world.findAll('foodBowl').concat(world.findAll('plate'))
+      .filter(o=>o.on===job.target);
+    if(!props.length)return false;
+    for(const p of props)p.state=0;
+    return true;
+  },
+  /* somebody poked her awake: sleepy, then grumpy, and the nap is over */
+  napPoked(npc){
+    if(!npc||!npc.job||npc.job.kind!=='nap')return false;
+    npc.job.pokes=(npc.job.pokes||0)+1;
+    npc.say(pickOne(I18N.pool('barks.napPoke')),4);
+    npc.emoteNow(npc.job.pokes>1?'anger':'zzz',2.6);
+    npc.hop(4,0.4,2.5);
+    const rel=MemorySystem.relationship;
+    if(rel)rel.irritation=clamp((rel.irritation||0)+0.07*(npc.job.pokes>1?2:1),0,1);
+    if(npc.job.pokes>1){
+      npc.job=null;npc.pose='scratch';npc.thinkT=2.2;
+      npc.stretchUntil=SimulationClock.elapsed+1.6;
+    }
+    return true;
+  },
   installRoutine(){
     MemorySystem.needs.hunger = MemorySystem.needs.hunger===undefined ? 0.18 : MemorySystem.needs.hunger;
     MemorySystem.needs.social = MemorySystem.needs.social===undefined ? 0.62 : MemorySystem.needs.social;
@@ -9104,12 +9610,21 @@ const Phase2LifeSystem = {
       const out=desires(world),s=Phase2LifeSystem.scheduled(),n=this.needs;
       const add=(kind,want)=>out.push({kind,want,scheduled:true});
       if(s.kind==='study' && world.find('desk') && world.findAll('laptop').length)add('study',1.18);
-      if(s.kind==='cook' && world.find('stove') && world.findAll('pot').length)add('cook',1.28);
-      if(s.kind==='eat' && (world.find('diningTable')||world.find('coffeeTable')))add('eat',1.2+Math.max(0,n.hunger||0)*0.4);
+      if(s.kind==='cook' && (world.find('stove')||world.find('coffeeStation')))add('cook',1.28);
+      if(s.kind==='eat' && (world.find('diningTable')||world.find('coffeeTable')||world.find('sofa')))add('eat',1.2+Math.max(0,n.hunger||0)*0.4);
       if(s.kind==='phone' && world.findAll('phone').length)add('phone',0.86);
       if(s.kind==='vinyl' && world.find('credenza') && world.findAll('recordPlayer').length)add('vinyl',0.95);
-      if((n.hunger||0)>0.68 && (world.find('stove')||world.find('diningTable')))add('eat',1.45);
+      if((n.hunger||0)>0.68 && (world.find('stove')||world.find('diningTable')||world.find('coffeeStation')))add('eat',1.45);
       if((n.social||0)<0.2 && world.findAll('phone').length)add('phone',0.92);
+      /* ---- the rest of her day -----------------------------------------
+         A record playing outranks almost everything (she does not have to be
+         the one who dropped the needle), a low battery or one of the two
+         rests of the day sends her to the bed or the sofa, and the meal
+         windows put something warm in the pan.                          */
+      const P=Phase2LifeSystem;
+      if(P.musicLive() && !P.angry() && (world.find('recordPlayer')||world.find('credenza')||world.find('rugWoven')))add('dance',1.62);
+      if(P.napWanted() && (world.find('bed')||world.find('sofa')||world.find('armchair')))add('nap',0.95+Math.max(0,0.42-(n.energy||0))*2.4);
+      if(P.mealWindow() && (world.find('coffeeStation')||world.find('stove')))add('cook',1.14);
       return out;
     };
     const weight=NPCAgent.weight.bind(NPCAgent);
@@ -9119,6 +9634,10 @@ const Phase2LifeSystem = {
       if(choice.kind==='eat')w*=1+(MemorySystem.needs.hunger||0)*1.2;
       if(choice.kind==='phone')w*=1+(1-(MemorySystem.needs.social||0.5))*0.7;
       if(choice.kind==='study' && MemorySystem.relationship.irritation>0.72)w*=0.65;
+      /* a record is playing: the floor is hers. Anger cancels the whole idea,
+         so a grudge never turns into a dance party. */
+      if(choice.kind==='dance')w*=Phase2LifeSystem.musicLive()&&!Phase2LifeSystem.angry()?1.35:0;
+      if(choice.kind==='nap')w*=Phase2LifeSystem.napWanted()?1.15:0.35;
       return w;
     };
     const start=NPCAgent.startJob.bind(NPCAgent);
@@ -9130,11 +9649,24 @@ const Phase2LifeSystem = {
         if(!this.goToObject(target,world,job))return false;job.target=target.id;this.lastJobKind=kind;return true;
       }
       if(kind==='cook'){
-        target=world.find('stove');if(!target||!world.findAll('pot').some(o=>o.on===target.id))return false;
+        /* the stove if a pot is already on it, otherwise the coffee counter:
+           the same job at two stations, one warm smell in the room */
+        const stove=world.find('stove');
+        const hasPot=stove&&world.findAll('pot').some(o=>o.on===stove.id);
+        target=hasPot?stove:(world.find('coffeeStation')||world.find('credenza')||stove);
+        if(!target)return false;
+        job.station=target.type;
         if(!this.goToObject(target,world,job))return false;job.target=target.id;this.lastJobKind=kind;return true;
       }
       if(kind==='eat'){
-        target=world.find('diningTable')||world.find('coffeeTable');if(!target)return false;
+        /* an empty chair at the table if there is one, else the table itself,
+           else the sofa: a plate needs somewhere to sit */
+        const table=world.find('diningTable')||world.find('coffeeTable');
+        const seats=world.findAll('chair').concat(world.findAll('stool'));
+        const seat=seats.find(o=>table && Math.hypot(o.x-table.x,o.y-table.y)<2.6)||(table?null:seats[0]);
+        target=seat||table||world.find('sofa')||world.find('armchair');
+        if(!target)return false;
+        job.seat=target.type;
         if(!this.goToObject(target,world,job))return false;job.target=target.id;this.lastJobKind=kind;return true;
       }
       if(kind==='phone'){
@@ -9145,12 +9677,41 @@ const Phase2LifeSystem = {
         target=world.find('credenza');if(!target)return false;
         if(!this.goToObject(target,world,job))return false;job.target=target.id;this.lastJobKind=kind;return true;
       }
+      if(kind==='dance'){
+        /* the turntable if she can reach it, the rug if that is where the
+           record sounds best, and otherwise the nearest free tile — the point
+           is that she dances while the song lasts */
+        const deck=world.find('recordPlayer')||world.find('credenza');
+        const rug=world.findAll('rugWoven').concat(world.findAll('rugRound'))[0];
+        const first=deck||rug;
+        if(first){
+          job.place=deck?'deck':'rug';
+          if(this.goToObject(first,world,job)){job.target=first.id;this.lastJobKind=kind;return true;}
+        }
+        const p=Pathfinder.randomWalkable(world.solidGrid(),this.tileX,this.tileY,30);
+        if(!p)return false;
+        job.place='floor';
+        this.setPath(p,world,job);this.lastJobKind=kind;return true;
+      }
+      if(kind==='nap'){
+        /* a full lie-down on the bed when she is really spent, the reclined
+           sofa nap otherwise — and whichever she can actually reach */
+        const bed=world.find('bed'),sofa=world.find('sofa')||world.find('armchair');
+        const spent=(MemorySystem.needs.energy||0)<0.22;
+        const order=spent?[bed,sofa]:[sofa,bed];
+        for(const spot of order){
+          if(!spot)continue;
+          job.place=spot.type==='bed'?'bed':'sofa';
+          if(this.goToObject(spot,world,job)){job.target=spot.id;this.lastJobKind=kind;return true;}
+        }
+        return false;
+      }
       return start(choice,world);
     };
     const arrive=NPCAgent.onArrive.bind(NPCAgent);
     NPCAgent.onArrive=function(world){
       const job=this.job;if(!job)return;
-      if(!['study','cook','eat','phone','vinyl'].includes(job.kind)){arrive(world);return;}
+      if(!['study','cook','eat','phone','vinyl','dance','nap'].includes(job.kind)){arrive(world);return;}
       job.phase='act';const target=world.get(job.target);if(target)this.faceTile({x:target.x,y:target.y},world);
       const r=MemorySystem.relationship,angry=r.irritation>0.72;
       if(job.kind==='study'){
@@ -9158,10 +9719,22 @@ const Phase2LifeSystem = {
         this.jobTimer=10+rand(7);job.pose='study';this.say(angry?I18N.t('barks.studyAngry'):I18N.t('barks.study'),4.5);AudioEngine.sfx('page');
       }else if(job.kind==='cook'){
         const pot=world.findAll('pot').find(o=>o.on===job.target);if(pot)pot.state=1;
-        target.state=1;this.jobTimer=8+rand(4);job.pose='cook';this.say(I18N.t('barks.cook'),4.5);AudioEngine.sfx('water');
+        if(target)target.state=1;
+        this.jobTimer=8+rand(4);job.pose='cook';job.foleyT=0;
+        const atCounter=job.station==='coffeeStation';
+        this.say(I18N.t(atCounter?'barks.cookCoffee':'barks.cook'),4.5);
+        if(AudioEngine.foley)AudioEngine.foley(atCounter?'kettle':'sizzle');
+        else AudioEngine.sfx('water');
       }else if(job.kind==='eat'){
         const plate=world.findAll('plate').find(o=>o.on===job.target);if(plate)plate.state=1;
-        this.jobTimer=7+rand(4);job.pose='eat';this.say(I18N.t('barks.eat'),4.5);AudioEngine.sfx('sip');
+        const bowl=world.findAll('foodBowl').find(o=>o.on===job.target);if(bowl)bowl.state=1;
+        this.jobTimer=7+rand(4);
+        job.pose=(job.seat==='sofa'||job.seat==='armchair')?'sit':'eat';
+        job.foleyT=0;
+        /* whatever was on that table comes with her when she leaves it */
+        job.dish=plate?plate.id:(bowl?bowl.id:null);
+        this.say(I18N.t('barks.eat'),4.5);
+        if(AudioEngine.foley)AudioEngine.foley('clink');else AudioEngine.sfx('sip');
       }else if(job.kind==='phone'){
         const phone=world.findAll('phone')[0];if(phone)phone.state=1;
         this.jobTimer=7+rand(7);job.pose='phone';this.say(pickOne(I18N.pool('barks.phone')),5);AudioEngine.tone(660,0.12,'sine',0.08);
@@ -9174,25 +9747,71 @@ const Phase2LifeSystem = {
         const track=(idx>=0 && AudioEngine.vinylTrackAt)?AudioEngine.vinylTrackAt(idx):null;
         if(track && AudioEngine.setVinyl)AudioEngine.setVinyl(true,{trackIndex:idx,restart:true,by:'npc'});
         else if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);
-        this.jobTimer=10+rand(8);job.pose='dance';this.emoteNow('note',5);AudioEngine.sfx('chime');
+        this.jobTimer=10+rand(8);job.pose='dance';job.bpm=AudioEngine.pairBpm?AudioEngine.pairBpm():105;
+        this.danceBpm=job.bpm;
+        this.emoteNow('note',5);AudioEngine.sfx('chime');
         const line=track?pickOne(I18N.pool('barks.track.'+track.id,[I18N.t('barks.vinyl')])):'';
         this.say(line||I18N.t('barks.vinyl'),4.5);
+      }else if(job.kind==='dance'){
+        /* a record she did not even have to put on: face the deck and move */
+        job.bpm=(typeof AudioEngine!=='undefined' && AudioEngine.pairBpm)?AudioEngine.pairBpm():105;
+        this.danceBpm=job.bpm;
+        this.jobTimer=9+rand(7);job.pose='dance';
+        this.emoteNow('note',5);
+        this.say(pickOne(I18N.pool('barks.dance')),4.5);
+        if(typeof Renderer!=='undefined'&&Renderer.floatGlyph)Renderer.floatGlyph('note',this.fx,this.fy);
+        AudioEngine.sfx('chime');
+      }else if(job.kind==='nap'){
+        /* bed = a full lie-down, sofa = the reclined one: same job, two poses */
+        job.pose=job.place==='bed'?'nap':'recline';
+        this.jobTimer=900;                 /* until she is rested, see tickRoutine */
+        this.emoteNow('zzz',9);
+        this.say(pickOne(I18N.pool('barks.nap')),4.5);
+        if(typeof Renderer!=='undefined'&&Renderer.floatGlyph)Renderer.floatGlyph('z',this.fx,this.fy);
       }
     };
     const end=NPCAgent.endJob.bind(NPCAgent);
     NPCAgent.endJob=function(world){
       const job=this.job;
-      if(job && ['study','cook','eat','phone','vinyl'].includes(job.kind)){
+      if(job && ['study','cook','eat','phone','vinyl','dance','nap'].includes(job.kind)){
         const n=MemorySystem.needs;
         if(job.kind==='study'){n.energy=clamp(n.energy-0.035,0,1);MemorySystem.remember('study',I18N.t('mem.studied'));}
-        if(job.kind==='cook'){n.hunger=clamp((n.hunger||0)+0.04,0,1);const st=world.get(job.target);if(st)st.state=0;MemorySystem.remember('cook',I18N.t('mem.cooked'));}
-        if(job.kind==='eat'){n.hunger=clamp((n.hunger||0)-0.58,0,1);MemorySystem.remember('eat',I18N.t('mem.ate'));}
+        if(job.kind==='cook'){
+          n.hunger=clamp((n.hunger||0)+0.04,0,1);
+          const st=world.get(job.target);if(st)st.state=0;
+          /* the plate she was working on ends up on the counter, not in her hand */
+          Phase2LifeSystem.serveDish(world,job);
+          MemorySystem.remember('cook',I18N.t('mem.cooked'));
+        }
+        if(job.kind==='eat'){
+          n.hunger=clamp((n.hunger||0)-0.58,0,1);
+          n.energy=clamp((n.energy||0.6)+0.14,0,1);
+          n.coziness=clamp(n.coziness+0.08,0,1);
+          Phase2LifeSystem.clearDish(world,job);
+          MemorySystem.remember('eat',I18N.t('mem.ate'));
+        }
         if(job.kind==='phone'){n.social=clamp((n.social||0)+0.38,0,1);MemorySystem.remember('call',I18N.t('mem.called'));const ph=world.findAll('phone')[0];if(ph)ph.state=0;}
         if(job.kind==='vinyl'){n.coziness=clamp(n.coziness+0.12,0,1);MemorySystem.remember('music',I18N.t('mem.music'));
           /* the side ends when she wanders off: needle up, ambient back */const pl=world.findAll('recordPlayer')[0];
           if(pl){pl.state=0;if(typeof AudioEngine!=='undefined' && AudioEngine.syncVinyl)AudioEngine.syncVinyl(world);}}
-        this.jobCooldown[job.kind]=SimulationClock.elapsed+(job.kind==='study'?24:job.kind==='phone'?55:70);
-        this.job=null;this.pose='idle';this.thinkT=0.5;return;
+        if(job.kind==='dance'){
+          n.coziness=clamp(n.coziness+0.12,0,1);
+          n.energy=clamp((n.energy||0.6)-0.02,0,1);
+          MemorySystem.remember('music',I18N.t('mem.music'));
+        }
+        if(job.kind==='nap'){
+          /* she wakes up at ~85%, stretches, and is a person again */
+          n.energy=clamp(Math.max(n.energy||0,Phase2LifeSystem.NAP_TO),0,1);
+          n.coziness=clamp(n.coziness+0.07,0,1);
+          this.pose='stretch';
+          this.stretchUntil=SimulationClock.elapsed+1.8;
+          this.emoteNow('note',3);
+          this.say(pickOne(I18N.pool('barks.wake')),4);
+          MemorySystem.remember('nap',I18N.t('mem.napped'));
+        }
+        const cd=job.kind==='study'?24:job.kind==='phone'?55:job.kind==='dance'?6:job.kind==='nap'?95:70;
+        this.jobCooldown[job.kind]=SimulationClock.elapsed+cd;
+        this.job=null;this.pose=this.pose==='stretch'?'stretch':'idle';this.thinkT=0.5;return;
       }
       end(world);
     };
@@ -9201,18 +9820,32 @@ const Phase2LifeSystem = {
     NPCAgent.update=function(dt,world){
       MemorySystem.needs.hunger=clamp((MemorySystem.needs.hunger||0)+dt*0.0038,0,1);
       MemorySystem.needs.social=clamp((MemorySystem.needs.social||0.6)-dt*0.0012,0,1);
+      /* a routine somebody else is hosting (see applyNpcState) is played out
+         here instead of re-decided: she keeps that pose, that tile and that
+         job until the hold runs out and the room goes quiet again */
+      if(this.remoteHold && this.remoteHold>SimulationClock.elapsed){
+        this.animT+=dt;
+        if(this.path.length)this.walkUpdate(dt,world);
+        else this.frame=Math.floor(this.animT*2)%4;
+        const r=this.remoteRoutine;
+        if(r&&r.pose)this.pose=r.pose;
+        return;
+      }
       this.taskCheckT-=dt;
       if(this.taskCheckT<=0 && this.job){
         this.taskCheckT=.45;const j=this.job;let missing=false;
         if(j.kind==='study')missing=!world.findAll('laptop').some(o=>o.on===j.target);
-        if(j.kind==='cook')missing=!world.findAll('pot').some(o=>o.on===j.target);
-        if(j.kind==='eat')missing=!world.findAll('plate').some(o=>o.on===j.target);
+        if(j.kind==='cook' && j.station==='stove')missing=!world.findAll('pot').some(o=>o.on===j.target);
         if(j.kind==='phone')missing=!world.findAll('phone').length;
         if(missing){const rel=MemorySystem.relationship;rel.irritation=clamp(rel.irritation+.13,0,1);this.path.length=0;this.job=null;this.pose='scratch';this.jobTimer=0;this.say(pickOne(I18N.pool('mem.pokeLine',['Wait... where did that go?','I was in the middle of using that.','Can I have one uninterrupted minute?'])),4.5);this.emoteNow(rel.irritation>.7?'anger':'?',2.5);MemorySystem.remember('interrupted',I18N.t('mem.interrupted'));this.thinkT=2.2;}
       }
       if(this.job && this.job.phase==='act' && this.job.kind==='study' && Math.random()<dt*0.08)AudioEngine.sfx('page');
+      /* the routine's own life: notes, steam, clinks and z z z */
+      Phase2LifeSystem.tickRoutine(this,dt,world);
       update(dt,world);
-      this.currentActivity=this.job?this.job.kind:(this.pose==='sleep'?'sleep':'idle');
+      /* the little stretch after a nap outlives the job that caused it */
+      if(this.stretchUntil>SimulationClock.elapsed)this.pose='stretch';
+      this.currentActivity=this.job?this.job.kind:(this.pose==='sleep'?'sleep':this.pose==='stretch'?'wake':'idle');
     };
   },
   installRelationship(){
@@ -9260,6 +9893,18 @@ const Phase2LifeSystem = {
   installStatus(){
     const tick=HUD.updateSpeech.bind(HUD);
     HUD.updateSpeech=function(){tick();InteractionUI.refresh();};
+    /* poking a sleeping person is its own kind of rude: she answers sleepy,
+       then grumpy, and the second poke ends the nap (see napPoked) */
+    if(typeof InteractionUI!=='undefined' && InteractionUI.react){
+      const react=InteractionUI.react.bind(InteractionUI);
+      InteractionUI.react=function(){
+        if(Phase2LifeSystem.napPoked(NPCAgent)){
+          this.refresh();this.frame();
+          return this.reaction;
+        }
+        return react();
+      };
+    }
   }
 };
 /* =====================================================================
@@ -9278,6 +9923,7 @@ const NpcReaction = {
   activity() {
     if (typeof NPCAgent === 'undefined') return 'idle';
     if (NPCAgent.job && NPCAgent.job.kind) return NPCAgent.job.kind;
+    if (NPCAgent.pose === 'nap' || NPCAgent.pose === 'recline') return 'nap';
     return NPCAgent.pose === 'sleep' ? 'sleep' : 'idle';
   },
   busy: {
@@ -9286,6 +9932,8 @@ const NpcReaction = {
     eat: ['I am eating, hold on.', 'This is still warm. Want a bite?', 'Mmf — one moment.'],
     phone: ['Hang on, I am reading this.', 'One second, my friend texted.', 'Ha — sorry. What did you say?'],
     vinyl: ['Wait for the chorus, it is the best part.', 'Shh. This bit.', 'Best song on the record, honestly.'],
+    dance: ['Hold on — this bit.', 'I am dancing, technically.', '...what? The chorus.'],
+    nap: ['...mmh? I am asleep.', 'Nap. Now. Sorry.', 'Wake me in ten.'],
     water: ['Just watering the plants — one second.', 'They get thirsty around now.', 'This one is finally happy.'],
     tidy: ['Just tidying up, give me a minute.', 'I am in the middle of putting things back.'],
     sleep: ['...mmh? I am asleep.', 'Five more minutes.', 'Zzz. ...hm?'],
@@ -10657,6 +11305,8 @@ const Multiplayer = {
   /* connection health: one attempt gets connectTimeoutMs, then two silent retries */
   connecting: false, reconnects: 0, connectTimeoutMs: MP_CONNECT_TIMEOUT_MS, _connectT: 0,
   camPan: null, snapshotAt: 0, remoteMood: '', prefsLoaded: false,
+  /* the paired dance this client is in: {style, partner, name, since, bpm} */
+  pairDance: null, npcRoutineKey: '', npcRoutineAt: 0,
   stats: { sent: 0, got: 0, applied: 0 },
   /* free-text chat: the recent log every panel renders, and the ids already
      applied, so a line relayed twice (host relay + reconnect) is not doubled */
@@ -11142,6 +11792,8 @@ const Multiplayer = {
       case 'chat': this.applyRemoteChat(msg); break;
       case 'hi5': this.applyHighFive(msg); break;
       case 'npc': this.applyRemoteNPC(msg); break;
+      case 'npc_state': this.applyNpcState(msg); break;
+      case 'pair_dance': this.applyPairDance(msg); break;
       case 'cursor_hijack': this.applyCursorHijack(msg); break;
       case 'scores': this.applyScores(msg); break;
       case 'furn': this.applyFurn(msg); break;
@@ -11285,6 +11937,10 @@ const Multiplayer = {
       scores: this.scoresSnapshot(),
       /* the platter is part of the flat: a late joiner hears the same song */
       vinyl: this.vinylState(),
+      /* …and two people already dancing are part of it too */
+      pair: this.pairDance
+        ? { style: this.pairDance.style, partner: this.pairDance.partner, name: this.pairDance.name }
+        : null,
       /* a late joiner walks in while she is still holding somebody's cursor */
       hijack: (typeof CursorHijack !== 'undefined' && CursorHijack.visible())
         ? { targetId: CursorHijack.targetId, duration: CursorHijack.duration || CursorHijack.LADDER[0],
@@ -11305,6 +11961,8 @@ const Multiplayer = {
     try {
       if (Array.isArray(msg.objects)) this.applySnapshot(msg.objects);
       this.applyNpcSnapshot(msg.npc);
+      /* her job comes with her: a guest walks in on the cook, not on an idle */
+      if (msg.npc && msg.npc.routine) this.applyNpcState({ routine: msg.npc.routine });
       if (typeof msg.at === 'number' && Number.isFinite(msg.at)) {
         SimulationClock.dayMinutes = clamp(msg.at, 0, 1439.999);
         this.snapshotAt = SimulationClock.dayMinutes;
@@ -11330,6 +11988,10 @@ const Multiplayer = {
       this.remoteMood = msg.npcMood ? String(msg.npcMood) : '';
       /* a late joiner walks in to whatever was already on the platter */
       if (msg.vinyl) this.applyVinylState(msg.vinyl);
+      /* …and to two people already dancing together */
+      if (msg.pair && msg.pair.style) {
+        this.applyPairDance({ t: 'pair_dance', from: msg.pair.partner, style: msg.pair.style, active: true, name: msg.pair.name });
+      }
       /* late joiner: inherit who has been poking her */
       if (msg.scores) this.applyScoresSnapshot(msg.scores);
       /* late joiner: she may already be holding somebody's cursor */
@@ -11376,7 +12038,10 @@ const Multiplayer = {
   npcSnapshot() {
     return {
       x: NPCAgent.tileX, y: NPCAgent.tileY, fx: NPCAgent.fx, fy: NPCAgent.fy,
-      dir: NPCAgent.dir, pose: NPCAgent.pose, bubble: NPCAgent.bubble || ''
+      dir: NPCAgent.dir, pose: NPCAgent.pose, bubble: NPCAgent.bubble || '',
+      /* what she is busy with, so a guest walks in on a cook, an eat, a nap
+         or a dance instead of a girl standing in the middle of the room */
+      routine: this.npcState()
     };
   },
   applyNpcSnapshot(s) {
@@ -11419,6 +12084,7 @@ const Multiplayer = {
     }
     if (Array.isArray(msg.objects)) this.applySnapshot(msg.objects);
     this.applyNpcSnapshot(msg.npc);
+    if (msg.npc && msg.npc.routine) this.applyNpcState({ routine: msg.npc.routine });
     if (msg.scores) this.applyScoresSnapshot(msg.scores);
     this.respawnIfStuck();
   },
@@ -11700,6 +12366,176 @@ const Multiplayer = {
     CursorHijack.watch(msg);
     return true;
   },
+  /* ---- paired dancing --------------------------------------------------
+     Two connected players can dance together. Clicking 🕺 or 💞 in the
+     visitor bar (or on a picked visitor) walks your avatar up beside theirs,
+     turns the pair to face each other and starts the dance; one packet puts
+     the same dance on every screen, and walking away (or STOP DANCE) ends
+     it for both with the matching {active:false}. Groovy stands one tile
+     apart and steps side to side on the record's tempo; romantic stands 0.65
+     of a tile apart, sways, and leaves a warm glow and hearts behind.    */
+  pairPose(style) { return style === 'romantic' ? 'slowdance' : 'groove'; },
+  /* where your half of the pair stands: one axis away from theirs */
+  pairSpot(v, style) {
+    const p = this.player;
+    if (!p || !v) return null;
+    const gap = style === 'romantic' ? 0.65 : 1;
+    const dx = p.fx - v.fx, dy = p.fy - v.fy;
+    const d = Math.hypot(dx, dy) || 1;
+    let ux = dx / d, uy = dy / d;
+    if (Math.abs(ux) >= Math.abs(uy)) { ux = ux >= 0 ? 1 : -1; uy = 0; }
+    else { uy = uy >= 0 ? 1 : -1; ux = 0; }
+    return {
+      x: clamp(v.fx + ux * gap, 0.3, ROOM_W - 0.3),
+      y: clamp(v.fy + uy * gap, 0.3, ROOM_H - 0.3),
+      dir: PlayerAvatar.dirTo(-ux, -uy) || 'S'
+    };
+  },
+  startPairDance(style, opts) {
+    const s = style === 'romantic' ? 'romantic' : 'groovy';
+    const v = (opts && opts.visitor) || this.selected || null;
+    if (!v) { NPCAgent.say(I18N.t('pair.noPartner'), 3.4); return false; }
+    const p = this.player;
+    const spot = p ? this.pairSpot(v, s) : null;
+    this.pairDance = {
+      style: s, partner: v.id, name: v.name || 'VISITOR',
+      since: SimulationClock.elapsed, bpm: AudioEngine.pairBpm(), t: 0, remote: false
+    };
+    if (p && spot) {
+      p.path = [{ x: spot.x, y: spot.y }];
+      p.dir = spot.dir;
+      p.pose = this.pairPose(s);
+    }
+    v.pose = this.pairPose(s);
+    if (p) v.dir = PlayerAvatar.dirTo(p.fx - v.fx, p.fy - v.fy) || v.dir;
+    v.emote = s === 'romantic' ? 'heart' : 'note';
+    v.emoteT = SimulationClock.elapsed + 2.6;
+    if (typeof Renderer !== 'undefined' && Renderer.floatGlyph) {
+      Renderer.floatGlyph(s === 'romantic' ? 'heart' : 'note', v.fx, v.fy);
+      Renderer.floatGlyph(s === 'romantic' ? 'note' : 'note2', v.fx, v.fy);
+    }
+    /* she has opinions about the two of you */
+    if (typeof NPCAgent !== 'undefined' && NPCAgent.say) {
+      NPCAgent.say(pickOne(I18N.pool('pair.npc')), 4.4);
+      NPCAgent.emoteNow('heart', 2.8);
+    }
+    AudioEngine.foley('clink');
+    Toast.show(I18N.t(s === 'romantic' ? 'pair.romantic' : 'pair.groovy', { name: v.name }), 'good', 2400);
+    if (this.active) this.send({ t: 'pair_dance', from: this.selfId, to: v.id, style: s, active: true, name: this.name });
+    return true;
+  },
+  endPairDance(silent) {
+    const d = this.pairDance;
+    if (!d) return false;
+    this.pairDance = null;
+    const p = this.player;
+    if (p && (p.pose === 'groove' || p.pose === 'slowdance')) p.pose = 'idle';
+    const v = this.visitors.get(d.partner);
+    if (v && (v.pose === 'groove' || v.pose === 'slowdance')) v.pose = 'idle';
+    if (!silent) Toast.show(I18N.t('pair.stopped'), '', 1600);
+    /* …and the room is told, so their avatar stops dancing too */
+    if (this.active) this.send({ t: 'pair_dance', from: this.selfId, to: d.partner, style: d.style, active: false });
+    return true;
+  },
+  applyPairDance(msg) {
+    if (!msg) return false;
+    if (!msg.active) {
+      const d = this.pairDance;
+      const partner = (d && d.partner) || msg.from;
+      this.pairDance = null;
+      const p = this.player;
+      if (p && (p.pose === 'groove' || p.pose === 'slowdance')) p.pose = 'idle';
+      const v = this.visitors.get(partner);
+      if (v && (v.pose === 'groove' || v.pose === 'slowdance')) v.pose = 'idle';
+      return true;
+    }
+    const s = msg.style === 'romantic' ? 'romantic' : 'groovy';
+    const v = this.visitors.get(msg.from);
+    this.pairDance = {
+      style: s, partner: msg.from,
+      name: (v && v.name) || String(msg.name || 'VISITOR').slice(0, 12).toUpperCase(),
+      since: SimulationClock.elapsed, bpm: AudioEngine.pairBpm(), t: 0, remote: true
+    };
+    const p = this.player;
+    if (v) {
+      v.pose = this.pairPose(s);
+      if (p) v.dir = PlayerAvatar.dirTo(p.fx - v.fx, p.fy - v.fy) || v.dir;
+      v.emote = s === 'romantic' ? 'heart' : 'note';
+      v.emoteT = SimulationClock.elapsed + 2.6;
+    }
+    /* your side of the pair: walk up beside them, facing them */
+    if (p && v) {
+      const spot = this.pairSpot(v, s);
+      if (spot) { p.path = [{ x: spot.x, y: spot.y }]; p.dir = spot.dir; }
+      p.pose = this.pairPose(s);
+    }
+    if (typeof Renderer !== 'undefined' && Renderer.floatGlyph && v) {
+      Renderer.floatGlyph(s === 'romantic' ? 'heart' : 'note2', v.fx, v.fy);
+    }
+    if (typeof NPCAgent !== 'undefined' && NPCAgent.say) {
+      NPCAgent.say(pickOne(I18N.pool('pair.npc')), 4);
+      NPCAgent.emoteNow('heart', 2.4);
+    }
+    Toast.show(I18N.t(s === 'romantic' ? 'pair.romantic' : 'pair.groovy', { name: this.pairDance.name }), 'good', 2400);
+    return true;
+  },
+  /* the notes and hearts keep coming while the two of you keep dancing */
+  tickPairDance(dt) {
+    const d = this.pairDance;
+    if (!d) return false;
+    const v = this.visitors.get(d.partner);
+    if (!v && !d.remote) { this.endPairDance(true); return false; }
+    d.t = (d.t || 0) + dt;
+    if (d.t < 0.5) return true;
+    d.t = 0;
+    if (typeof Renderer === 'undefined' || !Renderer.floatGlyph) return true;
+    const romantic = d.style === 'romantic';
+    const p = this.player;
+    if (v) Renderer.floatGlyph(romantic ? 'heart' : 'note', v.fx, v.fy);
+    if (p) Renderer.floatGlyph(romantic ? 'heart' : 'note2', p.fx, p.fy);
+    return true;
+  },
+  /* ---- her routine, on the wire ---------------------------------------
+     Everything about the job she is doing travels: the kind, the pose she is
+     holding, the furniture she is using and the emote over her head. A guest
+     plays that out frame by frame (see the remoteRoutine branch of
+     NPCAgent.update) instead of re-deciding her day on its own machine, so
+     both screens show the same girl cooking, eating, napping or dancing. */
+  npcState() {
+    const j = NPCAgent.job;
+    return {
+      kind: j ? String(j.kind) : '',
+      pose: String(NPCAgent.pose || 'idle'),
+      targetId: j && j.target ? String(j.target) : '',
+      place: j && j.place ? String(j.place) : '',
+      emote: NPCAgent.emote ? String(NPCAgent.emote) : '',
+      x: NPCAgent.tileX, y: NPCAgent.tileY, fx: NPCAgent.fx, fy: NPCAgent.fy,
+      dir: NPCAgent.dir, bubble: NPCAgent.bubble || ''
+    };
+  },
+  broadcastNpcState(force) {
+    if (!this.active || this.applyingRemote > 0) return false;
+    const s = this.npcState();
+    const key = [s.kind, s.pose, s.targetId, s.place, s.emote, s.x, s.y, s.dir].join('|');
+    if (!force && key === this.npcRoutineKey) return false;
+    this.npcRoutineKey = key;
+    this.send({ t: 'npc_state', from: this.selfId, routine: s });
+    return true;
+  },
+  applyNpcState(msg) {
+    const s = msg && msg.routine;
+    if (!s) return false;
+    this.applyNpcSnapshot(s);
+    NPCAgent.remoteRoutine = {
+      kind: s.kind || '', pose: s.pose || 'idle',
+      targetId: s.targetId || '', place: s.place || ''
+    };
+    /* a short hold: long enough to cover the gap between packets, short
+       enough that she thinks for herself again if the host disappears */
+    NPCAgent.remoteHold = SimulationClock.elapsed + 3;
+    if (s.emote) NPCAgent.emoteNow(String(s.emote), 2.2);
+    return true;
+  },
   /* ---- your own avatar ----------------------------------------------- */
   freeSpot() {
     const grid = GridWorld.solidGrid();
@@ -11723,10 +12559,13 @@ const Multiplayer = {
     this._lastPosKey = '';
     return p;
   },
-  /* walk to a floor tile (click-to-move) */
+  /* walk to a floor tile (click-to-move). Walking away is also how a paired
+     dance ends: you take a step, the music stops following you, and both
+     screens get the matching {active:false}. */
   goTo(tx, ty) {
     const p = this.player;
     if (!p || !this.active) return false;
+    if (this.pairDance) this.endPairDance(true);
     tx = clamp(tx | 0, 0, ROOM_W - 1); ty = clamp(ty | 0, 0, ROOM_H - 1);
     const path = Pathfinder.find(p.tileX, p.tileY, tx, ty, GridWorld.solidGrid(), 900);
     if (!path) { AudioEngine.sfx('error'); return false; }
@@ -11743,6 +12582,7 @@ const Multiplayer = {
   stepDir(dir) {
     const p = this.player;
     if (!p) return false;
+    if (this.pairDance) this.endPairDance(true);
     const d = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[dir];
     if (!d) return false;
     p.dir = dir;
@@ -11769,6 +12609,14 @@ const Multiplayer = {
     this.netTick += dt;
     this.tickPlayer(dt);
     if (this.visitors.size) this.tickVisitors(dt);
+    this.tickPairDance(dt);
+    /* her routine travels too: the host's job is the truth, and a change of
+       kind/pose/target is what gets sent — not a packet per frame */
+    this.npcRoutineAt = (this.npcRoutineAt || 0) + dt;
+    if (this.npcRoutineAt >= 0.5) {
+      this.npcRoutineAt = 0;
+      if (this.mode !== 'join') this.broadcastNpcState();
+    }
   },
   /* ---- camera: glide to a visitor from the roster ---------------------- */
   panTo(gx, gy) {
@@ -11829,6 +12677,13 @@ const Multiplayer = {
     if (moving) p.pose = 'walk';
     else if (p.pose === 'walk') p.pose = 'idle';
     p.frame = moving ? (Math.floor(p.animT * 8) % 4) : 0;
+    /* a paired dance re-applies its pose every frame: tickPlayer would
+       otherwise drop back to idle the moment the step is over */
+    if (this.pairDance && !moving) {
+      p.pose = this.pairPose(this.pairDance.style);
+      const partner = this.visitors.get(this.pairDance.partner);
+      if (partner) p.dir = PlayerAvatar.dirTo(partner.fx - p.fx, partner.fy - p.fy) || p.dir;
+    }
     if (!this.active || this.netTick < 0.1) return;
     this.netTick = 0;
     const key = Math.round(p.fx * 10) + ',' + Math.round(p.fy * 10) + ',' + p.dir + ',' + p.pose;
@@ -11990,6 +12845,10 @@ const Multiplayer = {
     if (action === 'emote') { this.faceVisitor(v); return this.emote(pickOne(['heart', 'sparkle', 'note', 'z'])); }
     if (action === 'chat') { this.faceVisitor(v); this.say(pickOne(MP_CHAT)); return true; }
     if (action === 'highfive' || action === 'hi5') return this.highFive();
+    /* the two paired dances, and the way out of them */
+    if (action === 'groovy') { this.faceVisitor(v); return this.startPairDance('groovy', { visitor: v }); }
+    if (action === 'romantic') { this.faceVisitor(v); return this.startPairDance('romantic', { visitor: v }); }
+    if (action === 'stopdance') { this.endPairDance(); return true; }
     return false;
   },
   /* ---- panel / pill -------------------------------------------------- */
@@ -12151,6 +13010,10 @@ const Multiplayer = {
   leave(silent) {
     const was = this.active;
     if (was && !silent) { try { this.send({ t: 'bye' }); } catch (e) { /* ignore */ } }
+    /* a dance cannot outlive the room it happened in */
+    this.pairDance = null;
+    this.npcRoutineKey = '';
+    NPCAgent.remoteHold = 0; NPCAgent.remoteRoutine = null;
     /* detach before closing: a socket teardown must never look like a drop */
     const net = this.net;
     this.net = null;

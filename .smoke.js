@@ -3796,11 +3796,12 @@ test('vinyl: sixteen steps a bar, a kick on every beat and a strummed pad', () =
    plus a stub `AudioContext`, so the synth fallback can be watched taking the
    side over when a file is blocked or missing.                          */
 const vinylAudioStubs = `
+  const made = { gain: [], filter: [], bufs: [], oscs: [] };
   function fParam(v) {
-    return { value: v, setValueAtTime(x) { this.value = x; return this; },
-      linearRampToValueAtTime(x) { this.value = x; return this; },
-      exponentialRampToValueAtTime(x) { this.value = x; return this; },
-      setTargetAtTime(x) { this.value = x; return this; },
+    return { value: v, hist: [], setValueAtTime(x) { this.value = x; this.hist.push(x); return this; },
+      linearRampToValueAtTime(x) { this.value = x; this.hist.push(x); return this; },
+      exponentialRampToValueAtTime(x) { this.value = x; this.hist.push(x); return this; },
+      setTargetAtTime(x) { this.value = x; this.hist.push(x); return this; },
       cancelScheduledValues() { return this; }, cancelAndHoldAtTime() { return this; } };
   }
   function fNode(kind) {
@@ -3814,10 +3815,10 @@ const vinylAudioStubs = `
   function FakeAC() {
     this.currentTime = 0; this.state = 'running'; this.sampleRate = 44100;
     this.destination = fNode('destination');
-    this.createGain = () => fNode('gain');
-    this.createBiquadFilter = () => fNode('filter');
-    this.createOscillator = () => fNode('osc');
-    this.createBufferSource = () => fNode('buf');
+    this.createGain = () => { const n = fNode('gain'); made.gain.push(n); return n; };
+    this.createBiquadFilter = () => { const n = fNode('filter'); made.filter.push(n); return n; };
+    this.createOscillator = () => { const n = fNode('osc'); made.oscs.push(n); return n; };
+    this.createBufferSource = () => { const n = fNode('buf'); made.bufs.push(n); return n; };
     this.createBuffer = (ch, len) => ({ numberOfChannels: ch, length: len,
       sampleRate: 44100, getChannelData: () => new Float32Array(len) });
     this.resume = () => {}; this.suspend = () => {};
@@ -3856,6 +3857,7 @@ const vinylAudioStubs = `
   /* a clean engine + both stubs, handed over exactly as a browser would */
   function vinylRig(mode) {
     FakeAudio.made.length = 0;
+    made.gain.length = 0; made.filter.length = 0; made.bufs.length = 0; made.oscs.length = 0;
     FakeAudio.mode = mode || 'ok';
     FakeAudio.hook = AudioEngine.onVinyl;
     FakeAudio.musicOn = AudioEngine.musicOn;
@@ -3872,7 +3874,9 @@ const vinylAudioStubs = `
     AudioEngine.vinylAudioOk = false; AudioEngine.vinylAudioPending = false;
     AudioEngine.vinylAudioBlocked = false; AudioEngine.vinylAudioBad = {};
     AudioEngine.vinylAudioVolume = 0; AudioEngine.vinylAudioMisses = 0;
-    AudioEngine.vinylNeedles = 0;
+    AudioEngine.vinylNeedles = 0; AudioEngine.vinylPops = 0;
+    AudioEngine.vinylSurfacePops = 0; AudioEngine.vinylPopT = 0;
+    AudioEngine.vinylLifts = 0; AudioEngine.foleyLog = [];
     AudioEngine.onVinyl = null;
     AudioEngine.init();
   }
@@ -3888,6 +3892,8 @@ const vinylAudioStubs = `
     AudioEngine.vinylAudioVolume = 0;
     AudioEngine.vinylOn = false; AudioEngine.vinylIndex = -1; AudioEngine.vinylTrack = null;
     AudioEngine.vinylRemaining = 0;
+    AudioEngine.vinylSurfacePops = 0; AudioEngine.vinylPopT = 0;
+    AudioEngine.vinylLifts = 0; AudioEngine.foleyLog = [];
     AudioEngine.enabled = true; AudioEngine.unlocked = true;
     AudioEngine.musicOn = FakeAudio.musicOn;
     AudioEngine.onVinyl = FakeAudio.hook;
@@ -4119,6 +4125,383 @@ test('vinyl: a late joiner seeks the same .mp3 to the same second', () => run(`
     ' at=' + (gEl ? gEl.currentTime : 'none'));
   'PASS wire=trackIndex+' + wire.remainingMs + 'ms seek=' + (gEl ? 14 : '?') +
     's file=assets/to-the-bone.mp3 guest=in-sync lift=quiet';
+`));
+
+
+/* ---- VINYL: the file's own surface, and the arm coming off the record ---
+   A real .mp3 plays outside the Web Audio graph, so the crackle under it is
+   painted back in by hand: the same dull, narrow bed at VINYL_CRACKLE_GAIN,
+   one soft pop every 0.8–2.2 s, and a mechanical tick when the arm lifts. */
+test('vinyl: the .mp3 keeps a warm surface and the arm ticks when it lifts', () => run(`
+  ${vinylAudioStubs}
+  const hadAC = window.AudioContext;
+  vinylRig('ok');
+  const peakOf = p => (p && p.hist && p.hist.length) ? Math.max.apply(null, p.hist) : -1;
+  /* 1. the file is the record, so the bed under it is the file's own surface */
+  AudioEngine.setVinyl(true, { trackIndex: 0 });
+  AudioEngine.stopVinylTimer();
+  const el = AudioEngine.vinylAudio;
+  const bed = AudioEngine.vinylCrackle;
+  const bedGain = (bed && bed.gain && bed.gain.gain) ? bed.gain.gain : null;
+  const level = AudioEngine.VINYL_CRACKLE_GAIN;
+  const under = level > 0 && level <= 0.025 && level > AudioEngine.VINYL_CRACKLE;
+  const bedOk = !!bed && !!bedGain && Math.abs(peakOf(bedGain) - level) < 1e-9 &&
+    Math.abs(bedGain.value - level) < 1e-9 &&
+    Math.abs(AudioEngine.crackleLevel() - level) < 1e-9;
+  /* dull and narrow, exactly like the synth's whisper: never wideband static.
+     The chain itself is checked — the bed source into a high-pass into a
+     low-pass into its own gain — so nothing else in the graph can confuse it */
+  const hpF = bed ? bed.src.to : null;
+  const lpF = hpF ? hpF.to : null;
+  const dull = !!hpF && !!lpF && hpF.type === 'highpass' && lpF.type === 'lowpass' &&
+    hpF.frequency.value >= 600 && lpF.frequency.value <= 3000 && lpF.to === bed.gain;
+  const playing = AudioEngine.vinylAudioLive() === true && el.paused === false;
+  /* 2. the pops: sparse, soft, short — and the file is untouched by them */
+  const popsBefore = AudioEngine.vinylSurfacePops | 0;
+  const bufsBefore = made.bufs.length;
+  for (let i = 0; i < 120; i++) AudioEngine.tickVinyl(0.1);
+  const pops = (AudioEngine.vinylSurfacePops | 0) - popsBefore;
+  const popBufs = made.bufs.slice(bufsBefore);
+  const sparse = pops >= 4 && pops <= 16;
+  const soft = AudioEngine.VINYL_SURFACE_POP > 0 && AudioEngine.VINYL_SURFACE_POP <= 0.025 &&
+    made.gain.some(g => g.gain.hist.some(v => Math.abs(v - AudioEngine.VINYL_SURFACE_POP) < 1e-9));
+  const short = popBufs.length === pops && popBufs.every(b => (b.stopAt - b.startAt) <= 0.2);
+  const stillLoud = el.volume === AudioEngine.VINYL_AUDIO_VOLUME &&
+    AudioEngine.vinylOn === true && AudioEngine.vinylRemaining > AudioEngine.VINYL_FADE_MS;
+  /* 3. the needle lifts: one soft mechanical tick, and the bed glides down */
+  const liftsBefore = AudioEngine.vinylLifts | 0;
+  AudioEngine.setVinyl(false);
+  const lifted = (AudioEngine.vinylLifts | 0) === liftsBefore + 1 &&
+    AudioEngine.vinylCrackle === null && AudioEngine.vinylAudioLive() === false;
+  const tickSoft = AudioEngine.VINYL_LIFT > 0 && AudioEngine.VINYL_LIFT <= 0.05 &&
+    made.gain.some(g => g.gain.hist.some(v => Math.abs(v - AudioEngine.VINYL_LIFT) < 1e-9));
+  const bedDown = bedGain.hist.some(v => v <= 0.0001);
+  /* 4. SND: the surface stops with everything else, and comes back with it */
+  AudioEngine.setVinyl(true, { trackIndex: 1 });
+  AudioEngine.stopVinylTimer();
+  const el2 = AudioEngine.vinylAudio;
+  const back = AudioEngine.vinylAudioLive() === true && !!AudioEngine.vinylCrackle &&
+    Math.abs(AudioEngine.crackleLevel() - level) < 1e-9;
+  const lifts2 = AudioEngine.vinylLifts | 0;
+  const pops2 = AudioEngine.vinylSurfacePops | 0;
+  AudioEngine.setEnabled(false);
+  const muted = el2.muted === true && el2.paused === true && el2.volume === 0 &&
+    AudioEngine.master.gain.value === 0 && AudioEngine.vinylCrackle === null &&
+    (AudioEngine.vinylLifts | 0) === lifts2 &&
+    AudioEngine.tickVinylSurface(0.5) === false &&
+    AudioEngine.foley('sizzle') === false &&
+    (AudioEngine.vinylSurfacePops | 0) === pops2;
+  AudioEngine.setEnabled(true);
+  AudioEngine.stopVinylTimer();
+  const resumed = el2.muted === false && el2.paused === false &&
+    AudioEngine.vinylAudioLive() === true && !!AudioEngine.vinylCrackle;
+  const quietSynth = AudioEngine.scheduleVinyl() === false;
+  vinylTeardown(hadAC);
+  const ok = under && bedOk && dull && playing && sparse && soft && short && stillLoud &&
+    lifted && tickSoft && bedDown && back && muted && resumed && quietSynth;
+  if (!ok) throw new Error('under=' + under + ' bed=' + bedOk + '/' + peakOf(bedGain) +
+    ' dull=' + dull + ' playing=' + playing + ' sparse=' + sparse + '/' + pops +
+    ' soft=' + soft + ' short=' + short + ' loud=' + stillLoud + ' lifted=' + lifted +
+    ' tick=' + tickSoft + ' bedDown=' + bedDown + ' back=' + back + ' muted=' + muted +
+    ' resumed=' + resumed + ' quietSynth=' + quietSynth);
+  'PASS bed=' + level + ' (cap 0.025, synth 0.002) pops=' + pops + ' per 12s at ' +
+    AudioEngine.VINYL_SURFACE_POP + ' lift=' + AudioEngine.VINYL_LIFT +
+    ' mute=instant+silent resume=warm';
+`));
+
+
+/* ---- NPC ROUTINE: cook, eat, nap (bed and sofa), dance to the record -----
+   Her day is driven here exactly the way the room drives it: startJob picks
+   the station, onArrive turns the job to `act`, and NPCAgent.update runs the
+   frames. What is checked is what a player would see and hear — the pose, the
+   glyph over her head, the foley cue, the plate left on the counter, the
+   energy a nap gives back, the wake-up stretch, and a dance that stops the
+   moment she is too cross to continue. */
+test('npc routine: she cooks, eats, naps on the bed and dances to the record', () => run(`
+  SaveSystem.resetAll(false);
+  const npc = NPCAgent, P = Phase2LifeSystem, world = GridWorld;
+  const needs = MemorySystem.needs, rel = MemorySystem.relationship;
+  const glyphIs = k => Renderer.particles.some(p => p.glyph === k);
+  const cues = () => AudioEngine.foleyLog.slice();
+  /* a clean slate for every beat of her day: needs framed, no job, no queue */
+  const fresh = () => {
+    needs.energy = 0.62; needs.caffeine = 0.34; needs.coziness = 0.5;
+    needs.hunger = 0.18; needs.social = 0.62;
+    rel.irritation = 0.04; rel.friendship = 0.6;
+    npc.job = null; npc.path.length = 0; npc.pose = 'idle'; npc.thinkT = 999;
+    npc.jobCooldown = {}; npc.jobTimer = 0; npc.remoteHold = 0; npc.stretchUntil = 0;
+    npc.lastJobKind = 'idle'; npc.currentActivity = 'idle';
+    Renderer.particles.length = 0;
+    AudioEngine.enabled = true; AudioEngine.foleyLog = [];
+    AudioEngine.vinylOn = false; AudioEngine.vinylTrack = null;
+  };
+  /* the same frames the room runs: 0.1 s a step, her update, no player */
+  const frames = (secs, stop) => {
+    const dt = 0.1;
+    let n = 0;
+    for (let i = 0; i < Math.round(secs / dt); i++) {
+      SimulationClock.elapsed += dt;
+      npc.update(dt, world);
+      n++;
+      if (stop && stop()) break;
+    }
+    return n;
+  };
+  /* walk the walk she was given, then arrive: startJob leaves her a path */
+  const arrive = () => { npc.path.length = 0; npc.onArrive(world); };
+
+  /* 1. cooking: the station she can reach, a sizzle, steam, and a plate left
+         on the counter behind her when the pan comes off the heat */
+  fresh();
+  const cookStarted = npc.startJob({ kind: 'cook' }, world) === true;
+  const station = npc.job ? String(npc.job.station || '') : '';
+  const cookTarget = npc.job ? npc.job.target : null;
+  arrive();
+  frames(4, () => glyphIs('steam'));
+  const cookAct = !!(npc.job && npc.job.kind === 'cook' && npc.job.phase === 'act');
+  const cookPose = npc.pose === 'cook';
+  const atStation = station === 'stove' || station === 'coffeeStation';
+  const steam = glyphIs('steam');
+  const sizzle = cues().indexOf('sizzle') >= 0 || cues().indexOf('kettle') >= 0;
+  const potOn = station !== 'stove' ||
+    world.findAll('pot').some(o => o.on === cookTarget && (o.state | 0) === 1);
+  npc.endJob(world);
+  const host = world.get(cookTarget);
+  const plated = world.findAll('foodBowl').concat(world.findAll('mug'))
+    .some(o => o.on === cookTarget);
+  const heatOff = !!host && (host.state | 0) === 0;
+
+  /* 2. eating: a seat, crockery meeting the table, and the plate cleared */
+  fresh();
+  needs.hunger = 0.8;
+  const eatStarted = npc.startJob({ kind: 'eat' }, world) === true;
+  const seat = npc.job ? String(npc.job.seat || '') : '';
+  const eatTarget = npc.job ? npc.job.target : null;
+  arrive();
+  frames(5, () => cues().indexOf('clink') >= 0);
+  const eatAct = !!(npc.job && npc.job.kind === 'eat' && npc.job.phase === 'act');
+  const eatPose = npc.pose === 'eat' || npc.pose === 'sit';
+  const clink = cues().indexOf('clink') >= 0;
+  const hungerBefore = needs.hunger;
+  if (npc.job && npc.job.kind === 'eat') npc.endJob(world);
+  const fed = needs.hunger < hungerBefore - 0.5;
+  const cleaned = !world.findAll('foodBowl').concat(world.findAll('plate'))
+    .some(o => o.on === eatTarget && (o.state | 0) === 1);
+
+  /* 3. napping: a spent girl takes the bed, sleeps in a pose of her own, and
+         wakes at ~85% with a stretch — and with z z z over her head */
+  fresh();
+  needs.energy = 0.2;
+  const napWanted = P.napWanted() === true;
+  const napStarted = npc.startJob({ kind: 'nap' }, world) === true;
+  const napPlace = npc.job ? String(npc.job.place || '') : '';
+  arrive();
+  frames(2);
+  const napAct = !!(npc.job && npc.job.kind === 'nap' && npc.pose === 'nap');
+  const zzz = glyphIs('z');
+  frames(40, () => needs.energy >= P.NAP_TO - 1e-6);
+  const rested = Math.abs(needs.energy - P.NAP_TO) < 1e-6;
+  const restEnergy = needs.energy;
+  const woke = npc.job === null && npc.pose === 'stretch' &&
+    npc.stretchUntil > SimulationClock.elapsed;
+  const wokeLine = I18N.pool('barks.wake').indexOf(npc.bubble) >= 0;
+
+  /* …and the reclined sofa nap when she is only a little tired */
+  fresh();
+  needs.energy = 0.3;
+  const lowNap = P.napWanted() === true;
+  const sofaStarted = npc.startJob({ kind: 'nap' }, world) === true;
+  const sofaPlace = npc.job ? String(npc.job.place || '') : '';
+  arrive();
+  frames(2);
+  const reclined = npc.pose === 'recline';
+
+  /* poking a sleeping person: sleepy first, awake and cross on the second tap */
+  const irr0 = rel.irritation;
+  InteractionUI.react();
+  const sleepyLine = I18N.pool('barks.napPoke').indexOf(npc.bubble) >= 0 &&
+    npc.bubbleUntil > SimulationClock.elapsed;
+  const grumpy0 = rel.irritation > irr0;
+  const stillAsleep = !!(npc.job && npc.job.kind === 'nap');
+  InteractionUI.react();
+  const pokedAwake = npc.job === null && npc.pose === 'scratch';
+
+  /* 4. a record is playing: she dances to its tempo and throws notes —
+         and a grudge stops the whole thing on the spot */
+  fresh();
+  AudioEngine.vinylOn = true;
+  AudioEngine.vinylIndex = 0;
+  AudioEngine.vinylTrack = AudioEngine.vinylTrackAt(0);
+  const wantsDance = MemorySystem.desires(world).some(d => d.kind === 'dance');
+  const danceW = NPCAgent.weight({ kind: 'dance', want: 1 });
+  const danceStarted = npc.startJob({ kind: 'dance' }, world) === true;
+  const dancePlace = npc.job ? String(npc.job.place || '') : '';
+  arrive();
+  frames(3);
+  const dancing = !!(npc.job && npc.job.kind === 'dance' && npc.pose === 'dance');
+  const tempo = npc.danceBpm > 0 && npc.danceBpm === AudioEngine.pairBpm();
+  const beat = npc.danceBeat >= 0 && npc.danceBeat < 1;
+  const notes = glyphIs('note') || glyphIs('note2');
+  rel.irritation = 0.9;
+  const angryW = NPCAgent.weight({ kind: 'dance', want: 1 });
+  frames(0.2);
+  const crossed = npc.job === null && npc.pose !== 'dance';
+  const crossState = (npc.job ? npc.job.kind + ':' + npc.job.phase : 'null') + '/' + npc.pose;
+  const angryLine = I18N.pool('barks.danceAngry').indexOf(npc.bubble) >= 0;
+  AudioEngine.vinylOn = false; AudioEngine.vinylTrack = null; AudioEngine.vinylIndex = -1;
+  npc.path.length = 0; npc.pose = 'idle'; npc.thinkT = 999;
+
+  const ok = cookStarted && atStation && cookAct && cookPose && steam && sizzle && potOn &&
+    plated && heatOff && eatStarted && !!seat && eatAct && eatPose && clink && fed && cleaned &&
+    napWanted && napStarted && napPlace === 'bed' && napAct && zzz && rested && woke && wokeLine &&
+    lowNap && sofaStarted && sofaPlace === 'sofa' && reclined &&
+    sleepyLine && grumpy0 && stillAsleep && pokedAwake &&
+    wantsDance && danceW > 0 && danceStarted && dancing && tempo && beat && notes &&
+    angryW === 0 && crossed && angryLine;
+  if (!ok) throw new Error('cook=' + cookStarted + '/' + station + ' act=' + cookAct +
+    ' pose=' + cookPose + ' steam=' + steam + ' sizzle=' + sizzle + '/' + cues().join(',') +
+    ' pot=' + potOn + ' plated=' + plated + ' heatOff=' + heatOff +
+    ' eat=' + eatStarted + '/' + seat + ' eatAct=' + eatAct + '/' + eatPose +
+    ' clink=' + clink + ' fed=' + fed + ' cleaned=' + cleaned +
+    ' nap=' + napWanted + '/' + napStarted + '/' + napPlace + ' napAct=' + napAct +
+    ' z=' + zzz + ' rested=' + rested + '/' + restEnergy + ' woke=' + woke + '/' + npc.pose +
+    ' line=' + wokeLine + ' sofa=' + lowNap + '/' + sofaStarted + '/' + sofaPlace +
+    ' recline=' + reclined + ' poke=' + sleepyLine + '/' + grumpy0 + '/' + stillAsleep +
+    '/' + pokedAwake + ' dance=' + wantsDance + '/' + danceW + '/' + danceStarted +
+    '/' + dancing + ' tempo=' + tempo + '/' + npc.danceBpm + '/' + AudioEngine.pairBpm() +
+    ' beat=' + beat + ' notes=' + notes + ' angry=' + angryW + '/' + crossed + '/' + angryLine +
+    ' state=' + crossState);
+  'PASS cook@' + station + '(steam+sizzle+plate) eat@' + seat + '(-' + '0.58 hunger)' +
+    ' nap@bed->' + P.NAP_TO + '+stretch nap@sofa poke=sleepy>awake' +
+    ' dance@' + dancePlace + ' @' + (npc.danceBpm || 0) + 'bpm anger=stops';
+`));
+
+
+/* ---- PAIR DANCE: groovy and romantic, on the wire, and how it ends -------
+   The visitor bar's 🕺 / 💞 walk your avatar up beside the other player,
+   turn the pair to face each other and put the same dance on both screens
+   in one packet. Groovy stands one tile apart, romantic 0.65 of a tile, both
+   move to the record's own tempo. Walking away or STOP DANCE ends it for
+   both with the matching {active:false}. Her routine rides the same wire. */
+test('pair dance: groovy and romantic sync across peers and walking away ends it', () => run(`
+  ${mpClient}
+  AudioEngine.vinylOn = false; AudioEngine.vinylTrack = null; AudioEngine.vinylIndex = -1;
+  Renderer.particles.length = 0;
+  const G1 = freshClient('GUEST1');
+  Multiplayer.start('host', 'DNC1');
+  G1.start('join', 'DNC1');
+  const me = Multiplayer.player;
+  const guest = Multiplayer.visitors.get(G1.selfId);
+  if (!me || !guest) throw new Error('the guest never reached the room');
+  /* she stands a couple of tiles away, so walking up beside her is real */
+  guest.fx = guest.tx = me.fx + 2;
+  guest.fy = guest.ty = me.fy;
+  Multiplayer.selected = guest;
+
+  /* 1. 🕺 groovy: a tile apart, on the record's tempo, notes over both heads */
+  const started = Multiplayer.visitorAction('groovy') === true;
+  const d = Multiplayer.pairDance;
+  const groovy = !!d && d.style === 'groovy' && d.partner === G1.selfId &&
+    d.name === 'GUEST1' && d.bpm === AudioEngine.pairBpm() && d.remote === false;
+  const spot = Multiplayer.pairSpot(guest, 'groovy');
+  const walkUp = me.path.length === 1 &&
+    Math.abs(me.path[0].x - spot.x) < 1e-9 && Math.abs(me.path[0].y - spot.y) < 1e-9;
+  const facing = me.dir === spot.dir;
+  const poses = me.pose === 'groove' && guest.pose === 'groove';
+  const notes = Renderer.particles.filter(p => p.glyph).length >= 2 &&
+    Renderer.particles.some(p => p.glyph === 'note' || p.glyph === 'note2');
+  const emoted = guest.emote === 'note' && guest.emoteT > SimulationClock.elapsed;
+  /* the guest has the same dance, from the other side of it */
+  const theirs = G1.pairDance;
+  const synced = !!theirs && theirs.style === 'groovy' && theirs.remote === true &&
+    theirs.partner === Multiplayer.selfId && theirs.name === 'YOU' &&
+    G1.player.pose === 'groove' && G1.player.path.length === 1;
+  const mirrored = G1.visitors.get(Multiplayer.selfId).pose === 'groove';
+  /* and the notes keep coming while they keep dancing */
+  const before = Renderer.particles.length;
+  Multiplayer.tickPairDance(0.6);
+  const kept = Renderer.particles.length > before;
+  const glow = Renderer.drawPairGlow(Renderer.ctx, 0) === true;
+
+  /* 2. a step away ends it for both, with the matching {active:false} */
+  const grid = GridWorld.solidGrid();
+  let dest = null;
+  for (let y = 0; y < ROOM_H && !dest; y++) for (let x = 0; x < ROOM_W; x++) {
+    if (grid[y * ROOM_W + x]) continue;
+    if (Math.hypot(x - me.tileX, y - me.tileY) < 2) continue;
+    if (Pathfinder.find(me.tileX, me.tileY, x, y, grid, 900)) { dest = { x, y }; break; }
+  }
+  if (!dest) throw new Error('no walkable tile to walk away to');
+  const hostAtGuest = G1.visitors.get(Multiplayer.selfId);
+  const walked = Multiplayer.goTo(dest.x, dest.y) === true &&
+    !Multiplayer.pairDance && !G1.pairDance &&
+    me.pose === 'idle' && guest.pose === 'idle' && hostAtGuest.pose === 'idle';
+
+  /* 3. 💞 romantic: 0.65 of a tile apart, hearts, and a pool of warm light */
+  me.path = [];
+  Multiplayer.selected = guest;
+  const startedRomantic = Multiplayer.visitorAction('romantic') === true;
+  const rd = Multiplayer.pairDance;
+  const rspot = Multiplayer.pairSpot(guest, 'romantic');
+  const gap = Math.abs(rspot.x - guest.fx) + Math.abs(rspot.y - guest.fy);
+  const close = !!rd && rd.style === 'romantic' && Math.abs(gap - 0.65) < 1e-9 &&
+    rd.bpm === AudioEngine.pairBpm();
+  const tight = Math.abs(gap - 1) > 0.3;
+  const slow = me.pose === 'slowdance' && guest.pose === 'slowdance';
+  const hearts = Renderer.particles.some(p => p.glyph === 'heart');
+  const guestSlow = !!G1.pairDance && G1.pairDance.style === 'romantic' &&
+    G1.player.pose === 'slowdance' &&
+    G1.visitors.get(Multiplayer.selfId).pose === 'slowdance';
+  const glow2 = Renderer.drawPairGlow(Renderer.ctx, 0) === true;
+
+  /* 4. STOP DANCE ends it right where the two of you stand */
+  const stopped = Multiplayer.visitorAction('stopdance') === true &&
+    !Multiplayer.pairDance && !G1.pairDance &&
+    me.pose === 'idle' && guest.pose === 'idle';
+  const idleNoOp = Multiplayer.visitorAction('stopdance') === true && !Multiplayer.pairDance;
+
+  /* 5. her routine rides the same wire: the guest is told what she is doing
+        and plays it out instead of deciding a day of its own */
+  const got0 = G1.stats.got;
+  NPCAgent.job = { kind: 'nap', phase: 'act', pose: 'nap', target: 'obj-b', place: 'bed',
+    startedAt: SimulationClock.elapsed };
+  NPCAgent.pose = 'nap'; NPCAgent.path.length = 0;
+  Multiplayer.npcRoutineAt = 0;
+  Multiplayer.npcRoutineKey = 'stale';
+  Multiplayer.frame(0.6);
+  const wired = G1.stats.got > got0 && !!NPCAgent.remoteRoutine &&
+    NPCAgent.remoteRoutine.kind === 'nap' && NPCAgent.remoteRoutine.place === 'bed' &&
+    NPCAgent.remoteHold > SimulationClock.elapsed;
+  const snap = Multiplayer.roomSnapshot().npc.routine;
+  const inSnapshot = snap.kind === 'nap' && snap.pose === 'nap' && snap.place === 'bed' &&
+    snap.targetId === 'obj-b';
+  /* …so a guest holding that routine keeps her asleep in that pose */
+  const wasPose = NPCAgent.pose;
+  NPCAgent.remoteRoutine = { kind: 'nap', pose: 'recline', targetId: '', place: 'sofa' };
+  NPCAgent.pose = 'idle';
+  NPCAgent.update(0.1, GridWorld);
+  const playedOut = wasPose === 'nap' && NPCAgent.pose === 'recline';
+  NPCAgent.remoteHold = 0; NPCAgent.remoteRoutine = null;
+  NPCAgent.job = null; NPCAgent.pose = 'idle'; NPCAgent.path.length = 0;
+  Multiplayer.leave();
+  const ended = !Multiplayer.active && !G1.active;
+
+  const ok = started && groovy && walkUp && facing && poses && notes && emoted && synced &&
+    mirrored && kept && glow && walked && startedRomantic && close && tight && slow && hearts &&
+    guestSlow && glow2 && stopped && idleNoOp && wired && inSnapshot && playedOut && ended;
+  if (!ok) throw new Error('start=' + started + ' groovy=' + groovy + '/' +
+    (d ? d.style + '/' + d.name + '/' + d.bpm : '-') + ' walk=' + walkUp +
+    ' face=' + facing + ' poses=' + poses + ' notes=' + notes + ' emote=' + emoted +
+    ' synced=' + synced + '/' + (theirs ? theirs.style + '/' + theirs.name : '-') +
+    ' mirrored=' + mirrored + ' kept=' + kept + ' glow=' + glow + ' walked=' + walked +
+    ' snap=' + JSON.stringify({ p: !!Multiplayer.pairDance, g: !!G1.pairDance }) +
+    ' romantic=' + startedRomantic + ' close=' + close + '/' + gap.toFixed(3) +
+    ' tight=' + tight + ' slow=' + slow + ' hearts=' + hearts + ' guestSlow=' + guestSlow +
+    ' glow2=' + glow2 + ' stopped=' + stopped + ' noop=' + idleNoOp +
+    ' wire=' + wired + ' snap=' + inSnapshot + ' played=' + playedOut + ' ended=' + ended);
+  'PASS groovy=1tile/' + (d ? d.bpm : 0) + 'bpm romantic=0.65tile hearts ' +
+    'notes=' + (kept ? 'stream' : 'once') + ' both=in-sync walk-away=ends ' +
+    'stop=dance-off npc_state=nap@bed';
 `));
 
 

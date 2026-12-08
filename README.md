@@ -213,6 +213,94 @@ both sides of the wire seek the same file to `(45 000 − remainingMs) / 1000`, 
 the host and every guest are on the same second of the same `.mp3`, and a lift
 parks the guest's element at 0 s.
 
+**The surface under a real record.** The `.mp3` plays outside the Web Audio
+graph, so its surface has to be painted back in by hand rather than riding the
+file: `startCrackle()` keeps one dull, narrow bed (900 Hz – 2.6 kHz) at
+`VINYL_CRACKLE_GAIN` (0.018 — still under the 0.025 "never reads as static"
+ceiling), one soft micro-pop at `VINYL_SURFACE_POP` (0.006) every
+`VINYL_SURFACE_POP_MIN..MAX` seconds (0.8 – 2.2 s, jittered, so it never becomes
+a rhythm), and `vinylNeedleLift()` ticks once at `VINYL_LIFT` (0.03) as the arm
+comes off — 0.02 s, mechanical, never a click. The synth band keeps
+`VINYL_CRACKLE` (0.002) instead, and `retuneCrackle()` glides the bed between
+the two levels over 0.3 s, so a file that dies (or comes back) never clicks.
+All of it sits behind the same `enabled` flag as the rest of the band: **SND**
+takes the surface with it instantly — no pops, no foley, no tail — and unmuting
+brings it back warm. Her chores have their own synthesized cues in
+`AudioEngine.foley()` — `sizzle` (six dull noise ticks, never a hiss), `kettle`
+(a tone climbing to pitch and letting go), `clink` (two short ceramic ticks) and
+`lift` (the needle tick above) — and the last cues are kept in
+`AudioEngine.foleyLog` so a muted room still knows what she was doing.
+
+## Her day
+
+She keeps a routine of her own. `MemorySystem.desires()` gains `dance`, `nap`,
+`cook` and `eat`, and every number the day turns on lives in
+`Phase2LifeSystem`, where a test (and this table) can read it instead of
+guessing:
+
+| Constant | Value | What it decides |
+|---|---|---|
+| `NAP_TO` | 0.85 | a nap tops her energy up to ~85%, and ends when she gets there |
+| `NAP_HOURS` | 14.2–16.2, 23.0–5.4 | the afternoon and the small hours are her two rests |
+| `MEAL_HOURS` | 12.2–14.2, 18.6–20.2 | lunch and dinner: something warm in the pan |
+| nap trigger | energy < 0.35 | a low battery outranks the clock, any time of day |
+| `PAIR_BPM` | 105 | the tempo a dance moves to when no record is on |
+
+**Cooking** walks to the stove when a pot is already on it and to the coffee
+counter otherwise (`job.station` names which), steams, sizzles (`sizzle`, a
+`kettle` at the counter) and leaves the dish it plated on the surface it cooked
+at (`serveDish()`), so the room looks used afterwards. **Eating** takes a chair
+beside the table (or the table itself, or the sofa — `job.seat` names which),
+clinks, drops her hunger by 0.58, lifts her energy by 0.14 and clears the table:
+`clearDish()` carries off the dish she plated and empties whatever else was
+already there. **Napping** is a full lie-down (`nap`) on the bed when she is
+really spent (under 0.22 energy) and the reclined one (`recline`) on the sofa
+otherwise, z z z floating up, energy climbing 0.06/s until `NAP_TO`, then a
+wake-up `stretch` for 1.8 s and a line from `barks.wake`. Poking her awake is
+its own kind of rude: the first tap is sleepy (`zzz`, plus a little irritation)
+and the second ends the nap and stands her up cross (`barks.napPoke`).
+
+**Dancing** outranks almost everything while a record is playing — hers or
+yours — at the deck, on the rug, or on the nearest free tile, at the tempo the
+record itself keeps (`AudioEngine.pairBpm()`: 96/78/99 BPM, or `PAIR_BPM`), with
+notes floating up for as long as the song lasts and a `danceBeat` phase the
+renderer sways on. She will not dance for somebody she is cross with: a grudge
+over 0.62 irritation, or a hiss still locking her tongue, ends the dance on the
+spot with `barks.danceAngry` — and `NPCAgent.weight()` drops the choice to zero,
+so she never even starts one. Every job keeps its own cooldown, and the glyphs
+(`note`, `note2`, `z`, `heart`, `steam`) are drawn from squares by
+`Renderer.drawGlyph()` on the same particle list as the sparkles.
+
+In a shared flat her day travels too: `npc_state` carries the kind, pose,
+furniture, place and emote she is holding (and `room_snapshot` carries one for a
+late joiner), and a guest plays that out for three seconds at a time instead of
+deciding a routine of its own — both screens see the same girl napping on the
+same bed.
+
+## Dancing together
+
+Two connected players can dance together. Click a visitor's avatar and the
+visitor bar offers **🕺 Groovy** and **💞 Romantic**; either one walks your avatar
+up beside theirs, turns the pair to face each other and starts the dance, and one
+packet puts the same dance on every screen:
+
+```
+{ t: 'pair_dance', from, to, style: 'groovy' | 'romantic', active: true, name }
+```
+
+* `groovy` stands one tile apart and steps side to side (`groove`); `romantic`
+  stands 0.65 of a tile apart, sways (`slowdance`) and leaves a warm rose pool
+  of light at the pair's feet plus hearts over both heads.
+* `pairSpot()` picks the spot on one axis (never diagonally) and the pair always
+  faces each other.
+* Both sides keep a `Multiplayer.pairDance` — the local one, and the mirrored
+  `remote: true` copy a guest builds from the packet — and both keep throwing a
+  note (or a heart) every half second in `tickPairDance()`.
+* Walking away, clicking bare floor, a WASD step or **STOP DANCE** ends it for
+  both: `endPairDance()` puts the poses back and sends the matching
+  `{ active: false }`, so a dance never outlives the person who started it —
+  including when they leave the room.
+
 ## Controls
 
 | | |
@@ -294,7 +382,7 @@ the drop because the seat under the cursor was taken.
 
 ## Tests
 
-`.smoke.js` runs the game script inside a stubbed DOM with 94 assertions
+`.smoke.js` runs the game script inside a stubbed DOM with 97 assertions
 covering the renderer, the roommate's mind, the poke ladder and her hiss
 lock, per-player grudges, the mood-driven soundtrack, the material foley,
 the four-language UI (every key translated, a live switch that repaints the
@@ -337,7 +425,22 @@ needle lifts and the element is parked at 0 s, a blocked autoplay (a handled
 rejection, never an unhandled one) and a 404 (`onerror`) both handing the side
 back to the synth — the blocked file retried on the next gesture — while mute
 silences the file instantly and unmute resumes it, and a guest seeking the same
-file to the same second from `trackIndex` + `remainingMs`) and
+file to the same second from `trackIndex` + `remainingMs`), the warm surface
+under that file (the bed capped at 0.025 while the synth keeps 0.002, its dull
+900 Hz – 2.6 kHz chain, 4–16 micro-pops per 12 s at ≤0.025 with buffers under
+0.2 s, the needle-lift tick at ≤0.05, the bed gliding to zero and back over
+0.3 s, and **SND** muting it instantly with no pops and no foley while the synth
+yields the whole time the file plays), her routine (cooking leaves a plate on
+the stove it cooked at, eating takes 0.58 off her hunger and clears the table,
+a spent girl naps on the bed in a `nap` pose with z z z and wakes at exactly
+`NAP_TO` with a 1.8 s stretch while a tired one reclines on the sofa, the first
+poke being sleepy and the second ending the nap, a dance at the record's own
+tempo and the same dance ended by a grudge, and a `dance` desire that dies with
+her temper), paired dancing (groovy one tile apart and romantic 0.65 of a tile
+apart, both in `groove`/`slowdance` on the host *and* the guest from one packet,
+the walk-up spot, the notes that keep streaming, the pair glow, walking away and
+**STOP DANCE** both ending it on both screens, and `npc_state` putting her nap on
+the bed on the guest's screen and in the snapshot) and
 multiplayer protocol (over an in-process loopback broker
 with the exact same wire format as WebRTC):
 
